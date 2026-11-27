@@ -1,0 +1,6 @@
+{
+  "name": "live-code-map",
+  "version": "0.4.3",
+  "description": "See ZCode activity, saved diffs, and source-linked calls in a local viewer.",
+  "hooks": "hooks/zcode.json"
+}

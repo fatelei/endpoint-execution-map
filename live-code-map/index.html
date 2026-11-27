@@ -1,0 +1,1356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-text="title">Live Code Map</title>
+<style>
+:root{color-scheme:light;--paper:#f3f6fa;--ink:#17263b;--muted:#52667f;--line:#d5e0ec;--blue:#2260d2;--pale:#eaf2ff;--sea:#08795f;--mint:#e8f9f2;--orange:#9c4b06;--amber:#fff1d6;--violet:#6d39bb;--lilac:#f2eaff;font:15px/1.55 "Avenir Next","PingFang SC",system-ui,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink)}main{max-width:1440px;margin:auto;padding:clamp(16px,4vw,52px)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(2.1rem,5vw,4rem);line-height:1.04;letter-spacing:-.055em}h2{font-size:1.24rem;letter-spacing:-.02em}h3{font-size:.96rem}
+code,pre,.mono{font-family:"SFMono-Regular",Menlo,Consolas,monospace}button,input,select{font:inherit;color:inherit}button,select,input{border:1px solid var(--line);border-radius:9px;background:#fff;padding:.53rem .7rem}
+button{cursor:pointer}button:hover:enabled,select:hover{border-color:#7ca9ed}button:disabled{opacity:.52;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+button.primary{background:var(--blue);border-color:var(--blue);color:white;font-weight:650}button.primary:hover:enabled{background:#184db0}
+a{color:var(--blue)}[hidden]{display:none!important}.muted{color:var(--muted)}.small{font-size:.82rem}.wrap{overflow-wrap:anywhere;min-width:0}
+.mast{display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:16px;margin-bottom:24px}.mast p{margin-top:8px}.mast-actions,.titlebar,.tools,.actions,.crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.status{border:1px solid #ccd9f0;border-radius:999px;padding:.36rem .65rem;background:var(--pale);color:#1f4d99;font-size:.78rem;font-weight:630}
+.status[data-live]{background:var(--mint);border-color:#bee6d9;color:var(--sea)}
+.grid{display:grid;grid-template-columns:minmax(265px,.82fr) minmax(0,1.7fr);gap:16px;align-items:start}
+.panel{background:white;border:1px solid var(--line);border-radius:17px;padding:clamp(14px,2vw,25px);min-width:0;box-shadow:0 10px 30px #20395708}
+.titlebar{justify-content:space-between;margin-bottom:14px}.panel-intro{margin-top:3px}.filters{display:flex;gap:5px;flex-wrap:wrap;margin-bottom:12px}.filters button{font-size:.77rem;padding:.31rem .49rem}.filters button[aria-pressed=true]{background:var(--pale);color:#164aae;border-color:#a7c6fd}
+.feed{list-style:none;margin:0;padding:0;display:grid;gap:7px;max-height:30rem;overflow:auto;overscroll-behavior:contain}
+.event{background:#f8fafc;border:1px solid #e7edf5;border-radius:10px;padding:.65rem .7rem;display:grid;gap:.26rem}
+.event-head{display:flex;justify-content:space-between;gap:5px;align-items:center}.event time{font:.69rem "SFMono-Regular",Menlo,monospace;color:var(--muted)}
+.event mark{background:var(--pale);color:#17499d;font-size:.71rem;font-weight:650;padding:.17rem .4rem;border-radius:6px}.event mark.workspace{color:var(--orange);background:var(--amber)}
+.event-label{font-size:.88rem;font-weight:640}.event-path{font-size:.74rem;color:var(--muted)}
+button.event-path{padding:0;background:transparent;border:0;text-align:left;color:#2456ad;justify-self:start}
+.tools{margin:0 0 9px}.tools input{flex:1 1 14rem;min-width:0}.tools select{max-width:100%;min-width:0;flex:1 1 12rem}
+.crumbs{font-size:.75rem;margin:0 0 11px;min-height:22px}.crumbs button{border:0;padding:.16rem .24rem;color:var(--blue)}.crumbs span{color:var(--muted)}
+.diagram{border:1px solid #dce6f3;background:#f7faff;border-radius:13px;padding:15px 10px 11px;min-height:170px}
+.diagram-buttons{margin-bottom:9px}.diagram-note{margin:8px 4px;color:var(--muted);font-size:.76rem}
+.module-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 9px}.module-toolbar select{min-width:0;max-width:100%;font-size:.79rem}.module-toolbar button{font-size:.75rem}
+.module-caption{margin:7px 3px 0;font-size:.76rem;color:var(--muted)}
+.module-map{overflow:auto;max-height:57vh;background:#eef4fa radial-gradient(#b2c8df 1px,transparent 1px) 0 0/20px 20px;border:1px solid #d7e4f1;border-radius:10px}
+.module-plane{position:relative;min-width:740px}.module-plane svg{position:absolute;inset:0;height:100%;width:100%;pointer-events:none}
+.module-line{stroke:#7d99b8;stroke-width:1.1;opacity:.44;fill:none;vector-effect:non-scaling-stroke}.module-line.focus{stroke:#2964ad;opacity:.82;stroke-width:1.5}
+.module-node{position:absolute;transform:translate(-50%,-50%);width:15.7%;min-height:45px;padding:5px 7px;text-align:left;font:650 .72rem/1.3 ui-monospace,monospace;overflow-wrap:anywhere;border-color:#b7cee8;background:#fbfdff;color:#173e71;box-shadow:0 2px 7px #12364812}
+.module-node small{display:block;font:400 .64rem system-ui,sans-serif;color:var(--muted);margin-top:3px}.module-node[aria-pressed=true]{border-color:#2865ad;background:#daebff}.module-node[data-unrelated]{opacity:.66}.module-node[data-unrelated]:hover,.module-node[data-unrelated]:focus{opacity:1}
+.module-layout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:10px;margin-top:12px}
+.module-pane{min-width:0;padding:.65rem;border:1px solid #dce7f3;background:#fff;border-radius:10px}.module-pane h3{margin:0 0 .45rem;overflow-wrap:anywhere}
+.module-list{list-style:none;padding:0;margin:.4rem 0;max-height:15rem;overflow:auto}.module-list li{display:flex;align-items:center;gap:4px;flex-wrap:wrap;border-bottom:1px solid #edf2f8;padding:.12rem 0}
+.module-list button{border:0;background:transparent;padding:.22rem;text-align:left;font-size:.74rem;color:#17528f;overflow-wrap:anywhere;min-width:0}.module-list button[aria-current=true]{background:#e9f3ff;border-radius:5px}.module-list small{color:var(--muted);font-size:.67rem}.module-pane input{width:100%;min-width:0;font-size:.76rem;padding:.35rem .46rem}
+.module-badge{font-size:.66rem;color:var(--orange);border-radius:5px;background:var(--amber);padding:.08rem .25rem}
+@media(max-width:650px){.module-layout{grid-template-columns:minmax(0,1fr)}}
+.canvas-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.55rem;margin:0 .15rem .65rem}
+.canvas-bar .actions{margin:0}.canvas-bar button{padding:.30rem .46rem}.canvas-scale{min-width:3.4rem;text-align:center;font-size:.76rem}
+.canvas-window{overflow:auto;max-height:clamp(350px,60vh,570px);border:1px solid #d9e4ef;border-radius:10px;background:#edf3f9 radial-gradient(#b8cce1 1px,transparent 1px) 0 0/19px 19px;scrollbar-color:#9cb2c9 #eef4fb}
+.canvas-window[data-panning]{cursor:grabbing;user-select:none}
+.canvas-sheet{padding:15px 17px 20px;min-width:560px;zoom:var(--canvas-scale,1)}
+.canvas-card{min-width:0;border:1px solid #c3d4e9;background:#fff;border-radius:10px;box-shadow:0 3px 12px #12364812;overflow:hidden}
+.canvas-root{width:min(100%,30rem);margin:auto;border-color:#9ebce8}
+.canvas-card[data-saved]{border-color:#cf9f50}
+.canvas-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:.4rem;padding:.6rem .65rem;background:#f5f9fe}
+.canvas-root .canvas-card-head{background:#e7f0ff}.canvas-name{border:0;background:transparent;padding:0;text-align:left;color:#174b91;font-weight:680;font-size:.84rem;max-width:100%}.canvas-file{display:block;font-size:.65rem;color:var(--muted)}
+.canvas-card pre{border-radius:0;background:#fff;color:#233751;max-height:6rem;font-size:.72rem;border-top:1px solid #edf2f8}
+.canvas-tag{padding:.16rem .28rem;background:var(--amber);border:1px solid #e4c581;color:var(--orange);font-size:.67rem;white-space:nowrap}
+.canvas-sites{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem;padding:.38rem .56rem;border-bottom:1px solid #ecf2fa;color:var(--muted);font-size:.72rem}
+.canvas-sites button{padding:.17rem .3rem;font-size:.67rem;color:var(--blue)}.canvas-new{color:var(--sea);background:var(--mint);border-radius:5px;padding:.12rem .3rem}
+.canvas-cards{display:grid;grid-template-columns:repeat(var(--count,1),minmax(0,1fr));gap:10px}.canvas-sheet .arrows{height:38px}
+.flow{max-height:min(60vh,35rem);overflow:auto;padding:3px 4px 8px}
+.sequence-tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:.15rem .25rem .65rem}.sequence-tools p{margin:0;color:var(--muted);font-size:.75rem}.sequence-tools button,.sequence-footer button{font-size:.72rem;padding:.28rem .46rem}.sequence-tools button[aria-pressed=true]{background:var(--pale);border-color:#a7c7fc}
+.sequence{max-height:min(60vh,35rem);overflow:auto;border:1px solid #d9e5f1;border-radius:10px;background:#fbfdff;scrollbar-color:#a5bbd2 #edf3fa}
+.sequence-sheet{width:max-content;min-width:100%;--gutter:60px;--lane:155px}
+.sequence-head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--gutter) repeat(var(--lanes),var(--lane));align-items:stretch;background:#eff5fc;border-bottom:1px solid #dce7f4}
+.sequence-axis{align-self:center;text-align:center;font-size:.65rem;color:var(--muted)}
+.sequence-actor{min-width:0;margin:7px 6px;padding:5px 7px;border:1px solid #c3d7ef;border-radius:7px;background:white;color:#214d7e;font-size:.73rem;overflow-wrap:anywhere}
+.sequence-actor.caller{background:#e6effd;border-color:#b6cff0}.sequence-actor small{display:block;margin-top:2px;color:var(--muted);font-size:.63rem}.sequence-body{position:relative}
+.sequence-life{position:absolute;inset-block:0;border-left:1px dashed #9eb5d1;pointer-events:none}
+.sequence-row{position:relative;min-height:52px;border-bottom:1px solid #eef3f9}.sequence-row:last-child{border-bottom:0}.sequence-row:focus-within{background:#eef5ff77}
+.sequence-site{position:absolute;left:8px;top:15px;padding:.20rem .28rem;color:var(--blue);font-size:.68rem}
+.sequence-message{position:absolute;top:4px;display:block;max-width:min(13rem,var(--message-width));overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:white;color:#215595;padding:.14rem .30rem;font-size:.70rem;border-color:#dce8f5}
+.sequence-message.self{color:#0b6f5c}.sequence-message.unresolved{color:#596b80;border-style:dashed}
+.sequence-arrow{position:absolute;top:33px;height:0;border-top:1.5px solid #4b83c9;pointer-events:none}.sequence-arrow::after{content:"";position:absolute;right:0;top:-4px;border-left:6px solid #4b83c9;border-top:3px solid transparent;border-bottom:3px solid transparent}
+.sequence-arrow.self{top:27px;height:16px;border:1.5px solid #289780;border-left:0;border-radius:0 6px 6px 0}.sequence-arrow.self::after{right:auto;left:0;top:auto;bottom:-4px;border-left:0;border-right:6px solid #289780}
+.sequence-arrow.unresolved{border-top-style:dashed;border-color:#7c90a9}.sequence-arrow.unresolved::after{border-left-color:#7c90a9}
+.sequence-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.50rem;margin:.55rem .25rem 0;font-size:.72rem;color:var(--muted)}
+.flow-step{min-width:0;text-align:left;font-size:.8rem;padding:.42rem .55rem}
+.flow-list{margin:0;padding:0;list-style:none}.flow-list>li+li::before{content:"↓";display:block;text-align:center;color:var(--blue);font-weight:700;line-height:1.35}
+.flow-step{width:100%;background:white;border-color:#bdd2f1}.flow-step small{display:block;color:var(--muted);margin-bottom:1px}.flow-step.condition,.flow-step.loop{background:var(--lilac);border-color:#d3baf0;color:#53278b}.flow-step.return,.flow-step.raise,.flow-step.break,.flow-step.continue{background:var(--mint);border-color:#b7e5d7;color:var(--sea)}
+.flow-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:5px;margin:3px 0 0;padding:0 0 0 6px;border-left:2px solid #c8afea}.flow-lane{min-width:0;padding:4px}.flow-lane>p{font-size:.74rem;color:#5a4382;margin:0 0 4px}.flow-lane .flow-empty{color:var(--muted)}
+.root-node{width:min(100%,28rem);margin:auto;background:var(--lilac);border:1px solid #be9cf2;border-radius:10px;padding:10px 12px;text-align:center;color:#54258e}
+.root-node strong,.target strong{display:block;overflow-wrap:anywhere}.root-node small,.target small{display:block;overflow-wrap:anywhere;margin-top:2px}
+.arrows{display:block;width:100%;height:48px;overflow:visible}.arrows path{fill:none;stroke:#4483e3;stroke-width:1.6;vector-effect:non-scaling-stroke}
+.targets{display:grid;grid-template-columns:repeat(var(--count,1),minmax(0,1fr));gap:8px}.target{padding:.55rem .5rem;min-height:63px;background:var(--pale);border:1px solid #a7c7fc;color:#17499d;text-align:center;min-width:0}
+.target:nth-child(even){background:var(--mint);border-color:#86d5bf;color:#086e56}.target small{font-size:.68rem}.target:hover:enabled{border-color:currentColor;background:white}
+.graph-foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:.55rem;font-size:.73rem;color:var(--muted)}
+.graph-foot button{font-size:.72rem;padding:.25rem .4rem}.graph-empty{margin:20px 7px 7px;text-align:center;color:var(--muted);font-size:.81rem}
+details{margin-top:10px;font-size:.8rem;color:var(--muted)}summary{cursor:pointer}details ul{max-height:8rem;overflow:auto;padding-left:1.35rem}.codepanel{margin-top:14px}
+.actions{justify-content:space-between;align-items:baseline;margin-bottom:5px}.actions button{font-size:.75rem}.actions code{font-size:.72rem}
+pre{margin:0;background:#152338;color:#dce9fc;border-radius:9px;padding:.55rem 0;max-height:16rem;overflow:auto;font-size:.76rem;min-width:0;line-height:1.55}pre span{display:block;width:max-content;min-width:100%;padding:0 .62rem}pre span[data-selected]{background:#284669;color:#d6edff}
+#diff{background:#f6f8fb;color:var(--ink);border:1px solid var(--line)}#diff .added{background:var(--mint);color:var(--sea)}#diff .removed{background:#ffeded;color:#a22031}#diff .hunk{color:var(--violet)}
+.evidence-note{margin:.4rem 0}.call-delta{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:.5rem 0;padding:0}.call-delta li{border-radius:7px;padding:.3rem .5rem;background:var(--mint);color:var(--sea)}.call-delta li.removed{background:#ffeded;color:#a22031}
+.design-record{margin:.5rem 0 1rem;padding:.65rem .8rem;background:var(--lilac);border-radius:9px}.design-record dl{margin:.45rem 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.32rem .65rem}.design-record dt{font-weight:650}.design-record dd{margin:0}
+#problem{margin-top:.45rem;color:var(--orange);font-size:.8rem}.error{color:#9b341b}.notice{height:auto;font-size:.72rem;color:var(--muted);margin-top:12px}
+@media(max-width:805px){.grid{grid-template-columns:minmax(0,1fr)}.feed{max-height:13rem}.mast{margin-bottom:14px}}
+@media(max-width:420px){.target{font-size:.74rem;padding:.35rem .2rem}.root-node{font-size:.85rem}.panel{padding:11px}}
+</style>
+</head>
+<body data-mode="demo">
+<main>
+  <header class="mast">
+    <div><h1 data-text="brand">Live Code Map</h1><p class="muted wrap" id="workspace-name" data-text="viewer">Code walkthrough</p></div>
+    <div class="mast-actions"><select id="language" aria-label="Language" data-aria="language"><option value="en">English</option><option value="zh-CN">中文</option></select><select id="auto-client" hidden aria-label="Auto-open client" data-aria="autoClient"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="zcode">ZCode</option><option value="opencode">OpenCode</option></select><button id="auto-open" type="button" hidden aria-pressed="false"></button><span class="status" id="connection" aria-live="polite" data-text="connecting">Connecting</span><button class="primary" id="demo-next" type="button" hidden data-text="nextDemo">Next demo step</button></div>
+  </header>
+  <div class="grid">
+    <section class="panel" aria-labelledby="activity-title">
+      <header class="titlebar"><div><h2 id="activity-title" data-text="activity">Activity</h2><p class="panel-intro muted small" id="activity-caption"></p></div></header>
+      <div class="filters" aria-label="Activity sources" data-aria="activityFilter"><button type="button" id="all-events" aria-pressed="true" data-text="all">All</button><button type="button" id="agent-events" aria-pressed="false" data-text="agentEvents">Agent events</button><button type="button" id="file-events" aria-pressed="false" data-text="fileChanges">File saves</button></div>
+      <p class="muted small" id="empty-feed" data-text="waiting">Waiting for activity</p><ol class="feed" id="feed"></ol>
+    </section>
+    <section class="panel" aria-labelledby="inspect-title">
+      <header class="titlebar"><div><h2 id="inspect-title" data-text="walkthrough">Code Walkthrough</h2><p class="panel-intro muted small" data-text="intro">Open a call to follow it. Open the selected line in Zed.</p></div></header>
+      <div class="tools">
+        <input id="file-lookup" aria-label="Choose a project file" data-aria="filePicker" list="files" placeholder="Find a project file" data-placeholder="filePlaceholder">
+        <datalist id="files"></datalist>
+        <select id="symbol-lookup" aria-label="Choose a function" data-aria="functionPicker" disabled></select>
+      </div>
+      <nav class="crumbs wrap" id="crumbs" aria-label="Call path" data-aria="breadcrumb"></nav>
+      <div class="filters diagram-buttons" aria-label="Diagram type" data-aria="graphType">
+        <button id="diagram-modules" type="button" aria-pressed="false" aria-controls="diagram" data-text="modules">Modules</button>
+        <button id="diagram-canvas" type="button" aria-pressed="false" aria-controls="diagram" data-text="canvas">Code Canvas</button>
+        <button id="diagram-calls" type="button" aria-pressed="true" aria-controls="diagram" data-text="calls">Call Graph</button>
+        <button id="diagram-sequence" type="button" aria-pressed="false" aria-controls="diagram" data-text="sequence">Sequence</button>
+        <button id="diagram-flow" type="button" aria-pressed="false" aria-controls="diagram" data-text="flow">Flow</button>
+      </div>
+      <div class="diagram" id="diagram"><p class="graph-empty" data-text="awaitingEntry">Select a file to begin</p></div>
+      <p id="problem" role="status" hidden></p>
+      <section class="codepanel" id="codepanel" hidden aria-labelledby="code-title">
+        <div class="actions"><div><h3 id="code-title" data-text="selected">Selection</h3><code class="wrap muted" id="location"></code></div><button type="button" id="open-source" data-text="zed">Open in Zed ↗</button></div>
+        <div class="filters" aria-label="Inspect selection" data-aria="evidence">
+          <button id="view-source" type="button" aria-pressed="true" aria-controls="evidence-source" data-text="source">Source</button>
+          <button id="view-diff" type="button" aria-pressed="false" aria-controls="evidence-diff" data-text="diff">Diff</button>
+          <button id="view-design" type="button" aria-pressed="false" aria-controls="evidence-design" data-text="design">Design</button>
+        </div>
+        <div id="evidence-source"><pre id="excerpt" aria-label="Source preview" data-aria="excerpt"></pre></div>
+        <div id="evidence-diff" hidden><p id="diff-note" class="muted small evidence-note"></p><pre id="diff" aria-label="File diff" data-aria="fileDiff" hidden></pre></div>
+        <div id="evidence-design" hidden>
+          <section class="design-record small" aria-labelledby="record-title">
+            <h3 id="record-title" data-text="agentDesign">Agent Design Note</h3>
+            <p id="record-empty" class="muted" data-text="waitingDesign">Waiting for a design note from the agent.</p>
+            <dl id="record-fields" hidden>
+              <dt data-text="decision">Decision</dt><dd class="wrap" id="record-decision"></dd>
+              <dt data-text="reason">Reason</dt><dd class="wrap" id="record-reason"></dd>
+              <dt data-text="expectedFlow">Expected flow</dt><dd class="wrap" id="record-flow"></dd>
+            </dl>
+          </section>
+          <h3 data-text="callChanges">Call Changes</h3><p id="design-note" class="muted small evidence-note"></p><ul id="call-delta" class="call-delta mono small"></ul>
+        </div>
+      </section>
+      <p class="notice" data-text="notice">Connections come from Python source. Dynamic calls appear as unresolved.</p>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const copy = {
+  title:["Live Code Map","代码现场 · 实时走查原型"],
+  brand:["Live Code Map","代码现场"],
+  viewer:["Code walkthrough","实时走查原型"],
+  connecting:["Connecting","连接中"],
+  nextDemo:["Next demo step","演示下一步"],
+  activity:["Activity","实时活动"],
+  activityFilter:["Activity sources","活动来源"],
+  all:["All","全部"],
+  agentEvents:["Agent events","Agent 事件"],
+  fileChanges:["File saves","文件变化"],
+  waiting:["Waiting for activity","等待活动"],
+  walkthrough:["Code Walkthrough","代码走查"],
+  intro:["Open a call to follow it. Open the selected line in Zed.","点调用节点继续展开，选中的位置可以跳到源码。"],
+  filePicker:["Choose a project file","选择项目文件"],
+  filePlaceholder:["Find a project file","输入或选择项目文件"],
+  functionPicker:["Choose a function","选择函数"],
+  breadcrumb:["Call path","展开路径"],
+  graphType:["Diagram type","代码图类型"],
+  canvas:["Code Canvas","上下文画布"],
+  calls:["Call Graph","调用链"],
+  sequence:["Sequence","时序图"],
+  flow:["Flow","流程图"],
+  awaitingEntry:["Select a file to begin","等待选择入口"],
+  selected:["Selection","当前选中"],
+  zed:["Open in Zed ↗","在 Zed 打开 ↗"],
+  evidence:["Inspect selection","查看依据"],
+  source:["Source","源码"],
+  diff:["Diff","改了什么"],
+  design:["Design","设计"],
+  excerpt:["Source preview","源码摘录"],
+  fileDiff:["File diff","文件差异"],
+  agentDesign:["Agent Design Note","Agent 的设计说明"],
+  waitingDesign:["Waiting for a design note from the agent.","等待 Agent 提交设计说明。"],
+  decision:["Decision","决定"],
+  reason:["Reason","原因"],
+  expectedFlow:["Expected flow","预期流程"],
+  callChanges:["Call Changes","源码中的调用变化"],
+  notice:["Connections come from Python source. Dynamic calls appear as unresolved.","连线来自 Python 源码解析。运行时分派会留在待解析列表里。"],
+  turnStart:["Turn started","开始一轮任务"],
+  turnEnd:["Turn ended","本轮回复结束"],
+  turnFail:["Turn failed","任务失败"],
+  sessionStart:["Session started","启动会话"],
+  sessionEnd:["Session ended","结束会话"],
+  sessionIdle:["Session idle","会话空闲"],
+  subagentStart:["Subagent started","启动子代理"],
+  subagentEnd:["Subagent returned","子代理返回"],
+  fileRead:["Read file","读取文件"],
+  noteUpdated:["Design note updated","更新设计说明"],
+  command:["Run command","执行命令"],
+  mcp:["Call MCP tool","调用 MCP 工具"],
+  fileEdit:["Edit file","编辑文件"],
+  fileSaved:["File saved","文件保存"],
+  fileAdded:["File added","新增文件"],
+  fileRemoved:["File deleted","删除文件"],
+  started:["Started","开始"],
+  returned:["Tool returned","工具返回"],
+  completed:["Completed","已完成"],
+  failed:["Failed","失败"],
+  requestFailed:["Request failed","请求失败"],
+  fileOnly:["This session monitors file saves only.","本次只监听工作区文件"],
+  session:["Session {id}","会话 {id}"],
+  parseIssue:["The file could not be parsed. Showing the last readable preview.","当前文件还无法解析，显示上次有效的源码片段。"],
+  callSiteLine:["Call site L{line}","调用点 L{line}"],
+  noTargets:["No resolved calls to open","没有可继续展开的静态目标"],
+  pythonCalls:["Call graphs are available for Python.","静态调用展开目前支持 Python"],
+  callCounts:["{resolved} resolved · {unresolved} unresolved","{resolved} 个可展开调用 · {unresolved} 个待解析调用"],
+  previous:["Previous","上一组"],
+  next:["Next","下一组"],
+  unresolvedCalls:["Unresolved calls","查看待解析调用"],
+  canvasRegion:["Scrollable code canvas","调用画布，可滚动"],
+  zoomOut:["Zoom out","缩小"],
+  zoomIn:["Zoom in","放大"],
+  changed:["Changed","最近改动"],
+  callSites:["Call sites","调用点"],
+  newCall:["New call","新增调用"],
+  canvasScope:["Current function and direct calls","当前函数及其直接调用"],
+  fit:["Fit width","适应宽度"],
+  noStaticCalls:["No resolved static calls","没有可展开的静态调用"],
+  canvasCounts:["{targets} call targets · {unresolved} unresolved","{targets} 个调用目标 · {unresolved} 个待解析"],
+  moreTargets:[" · {count} more in Sequence"," · 另有 {count} 个目标，见时序图"],
+  demoZed:["Zed available in live mode","现场版支持 Zed 跳转"],
+  missingZed:["Zed CLI unavailable","未找到 Zed CLI"],
+  sequenceNote:["Calls appear in source order. Branches may skip calls and loops may repeat them.","从上到下按源码排列调用位置。分支可能跳过，循环可能重复。"],
+  noCalls:["No static calls to show in this function.","当前函数没有可展示的静态调用。"],
+  caller:["Caller","调用方"],
+  sourceLine:["Source line","源码行"],
+  unresolvedLane:["Unresolved","待解析"],
+  showUnresolved:["Show unresolved ({count})","显示待解析（{count}）"],
+  hideUnresolved:["Hide unresolved ({count})","隐藏待解析（{count}）"],
+  unresolvedOnly:["No calls could be resolved in this function. These arrows show call sites only.","当前函数没有可解析的目标，箭头仅表示调用位置。"],
+  sequenceRange:["Calls {first}–{last} of {total}","第 {first}–{last} 条，共 {total} 条调用"],
+  sameFile:["Same-file call","同文件调用"],
+  functionDefinition:["Open {name} definition","打开 {name} 定义"],
+  unresolvedSite:["Unresolved · View call site","待解析 · 查看调用位置"],
+  callLimit:["Showing at most the first 120 call sites.","当前显示范围最多包含前 120 个调用点。"],
+  flowNote:["Steps follow Python statements. Select a step to view its source.","按 Python 语句展开当前函数。点任一步查看源码。"],
+  selectPython:["Select a Python function that can be parsed.","选择一个可解析的 Python 函数。"],
+  condition:["Condition","判断"],
+  loop:["Loop","循环"],
+  return:["Return","返回"],
+  raise:["Raise","抛出异常"],
+  break:["Exit loop","退出循环"],
+  continue:["Next iteration","进入下一轮"],
+  compound:["Compound statement · View source","复合语句 · 查看源码"],
+  stepsOmitted:["More steps are available in the source.","后续步骤已省略，可继续查看源码。"],
+  statement:["Execute","执行"],
+  followBranch:["Continue on this branch","沿当前分支继续"],
+  branchTrue:["True","成立"],
+  branchFalse:["False","不成立"],
+  branchBody:["Loop body","循环体"],
+  branchComplete:["On completion (no break)","正常结束（未 break）"],
+  waitingDiff:["Waiting for a file save to compare.","等待可比较的文件保存。"],
+  sameSnapshots:["The snapshots are identical.","两次快照内容相同。"],
+  truncatedDiff:["Latest save · First 220 lines of diff","最近一次保存 · 仅显示前 220 行差异"],
+  latestSave:["Latest observed save","最近一次观测到的文件保存"],
+  missingSnapshots:["No before-and-after snapshots are available for this file.","该文件缺少可比较的前后快照。"],
+  utf8Diff:["Diffs are available for UTF-8 text files.","这个原型显示 UTF-8 文本差异。"],
+  pythonDelta:["Call changes are available for Python.","调用变化目前支持 Python。"],
+  waitingDelta:["Call changes need two readable source snapshots.","需要当前函数的前后两份可解析源码。"],
+  delta:["Static calls added or removed in this function.","当前函数新增或移除的静态调用表达式。"],
+  noDelta:["No call expressions changed in this function.","当前函数的调用表达式没有变化。"],
+  deleted:["This file was deleted","该文件已删除"],
+  live:["Live","实时监听"],
+  liveActivity:["Agent events and file saves as they happen","Agent 动作与工作区保存实时更新"],
+  liveFiles:["Monitoring workspace file saves","正在监听工作区保存"],
+  disconnected:["Waiting for the local server","等待本地服务"],
+  restartDemo:["Restart demo","从头演示"],
+  invalidFile:["Choose a file in this project.","请选择项目内的文件。"],
+  demoStatus:["Demo · Simulated events","交互演示 · 模拟事件"],
+  demoProject:["Order service demo","订单服务 · 实时走查原型"],
+  demoIntro:["Follow an agent edit, a file save, and a call graph update.","按顺序演示 Agent 编辑、文件变化和调用图更新"],
+  computedCall:["Call through a computed expression","通过计算表达式调用"],
+  language:["Language","语言"],
+  fileDeleted:["File deleted","文件已删除"],
+  autoOpenOn:["{client} auto-open on","{client} 自动打开已开启"],
+  autoOpenOff:["{client} auto-open off","{client} 自动打开已关闭"],
+  autoOpenHint:["Open the browser when a {client} session starts in this project","在此项目启动 {client} 会话时打开浏览器"],
+  autoClient:["Auto-open client","选择自动打开的客户端"],
+  modules:["Modules","模块依赖"],
+  locateModule:["Find a module","查找模块"],
+  showOverview:["Show main links","显示主要连线"],
+  showAllLinks:["Show all links","显示全部连线"],
+  moduleOverview:["Back to overview","返回总览"],
+  modulesLoading:["Indexing module imports…","正在索引模块 import…"],
+  moduleGraphLabel:["Scrollable module dependency graph","可滚动的模块依赖图"],
+  moduleCoverage:["{modules} modules · {files} files · {parsed} Python files parsed","{modules} 个模块 · {files} 个文件 · 已解析 {parsed} 个 Python 文件"],
+  skippedImports:[" · {count} Python files skipped"," · 跳过 {count} 个 Python 文件"],
+  moduleHint:["Arrows point from importer to dependency. Links show internal Python imports.","箭头从导入方指向依赖项。连线来自仓库内 Python import。"],
+  overviewLimit:["Showing the {count} strongest links in the overview.","总览显示最常见的 {count} 条连线。"],
+  moduleFileCount:["{count} files","{count} 个文件"],
+  rootModule:["Project root","项目根目录"],
+  selectModule:["Select a module to see its files and dependencies.","选择模块查看文件和依赖。"],
+  moduleFiles:["Files","文件"],
+  filterFiles:["Filter files","筛选文件"],
+  moreFiles:["Show more files","显示更多文件"],
+  noMatchingFiles:["No matching files","没有匹配的文件"],
+  dependencies:["Imports from","依赖"],
+  dependents:["Imported by","被依赖"],
+  noInternalImports:["No matching internal Python imports.","没有对应的仓库内 Python import。"],
+  importCount:["{count} import sites","{count} 处 import"],
+  importExample:["View import","看 import"],
+  fileOutline:["Functions","函数"],
+  fileImports:["File imports","文件依赖"],
+  noSymbols:["No Python functions found in this file.","该文件没有识别到 Python 函数。"],
+  openFileCanvas:["Open file in canvas","在画布中查看文件"],
+};
+const languageKey = "live-code-map-language";
+let language = "en";
+try {
+  if (localStorage.getItem(languageKey) === "zh-CN") language = "zh-CN";
+} catch {}
+
+function t(key, values) {
+  const label = Object.hasOwn(copy,key) ? copy[key][language === "zh-CN" ? 1 : 0] : key || "";
+  return values ? label.replace(/\{(\w+)\}/g,(token,name)=>values[name] ?? token) : label;
+}
+
+function callLabel(edge) {
+  return edge.label === copy.computedCall[0] ? t("computedCall") : edge.label;
+}
+
+const demo = document.body.dataset.mode !== "live" || new URLSearchParams(location.search).has("demo");
+const ns = "http://www.w3.org/2000/svg";
+let state = null;
+let autoOpenPending = false;
+let autoClient = "codex";
+let selected = null;
+let details = null;
+let trail = [];
+let page = 0;
+let filter = "";
+let inspectId = 0;
+let demoStep = 0;
+let online = false;
+let view = "source";
+const graphViews = ["modules","canvas","calls","sequence","flow"];
+const requestedGraph = new URLSearchParams(location.search).get("view");
+let graphView = graphViews.includes(requestedGraph) ? requestedGraph : demo ? "calls" : "modules";
+let canvasScale = 1;
+let canvasPage = 0;
+let sequencePage = 0;
+let sequenceShowUnresolved = false;
+let modules = null;
+let modulesRequest = null;
+let activeModule = null;
+let moduleDetails = null;
+let moduleFilePath = "";
+let moduleImports = [];
+let moduleFileLimit = 40;
+let moduleFilter = "";
+let allModuleLinks = false;
+const labels = {
+  "turn.started":"turnStart", "turn.completed":"turnEnd", "turn.failed":"turnFail",
+  "session.started":"sessionStart", "session.ended":"sessionEnd", "session.idle":"sessionIdle",
+  "subagent.started":"subagentStart", "subagent.ended":"subagentEnd",
+  file_read:"fileRead", design:"noteUpdated", command_execution:"command",
+  mcp_tool_call:"mcp", file_change:"fileEdit", modified:"fileSaved", added:"fileAdded", removed:"fileRemoved",
+};
+const providers = {codex:"Codex",claude:"Claude Code",zcode:"ZCode",opencode:"OpenCode"};
+const fixture = {
+  "app/routes.py": {
+    checkout: ["def checkout(order):", "    validate(order)", "    return reserve_order(order)"],
+    validate: ["def validate(order):", "    if not order.items:", "        raise ValueError('empty order')"],
+  },
+  "app/orders.py": {
+    reserve_order: ["def reserve_order(order):", "    reserve_stock(order.items)", "    return save_order(order)"],
+    save_order: ["def save_order(order):", "    return store.insert(order)"],
+  },
+  "app/inventory.py": {
+    reserve_stock: ["def reserve_stock(items):", "    return warehouse.reserve(items)"],
+  },
+  "app/events.py": {
+    publish_reserved: ["def publish_reserved(order):", "    bus.publish('order.reserved', order)"],
+  },
+};
+
+function node(tag, text, className) {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+}
+
+function control(label, handle, className) {
+  const el = node("button", label, className);
+  el.type = "button";
+  el.addEventListener("click", handle);
+  return el;
+}
+
+function showProblem(message) {
+  $("problem").hidden = !message;
+  $("problem").textContent = message;
+}
+
+async function api(path, options) {
+  const response = await fetch(path, {cache:"no-store", ...options});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || t("requestFailed"));
+  return data;
+}
+
+function call(name, line, path, target) {
+  return {label:name,line,target:path ? {path,symbol:target,line:demoLine(path,target)} : null};
+}
+
+function demoLine(path, symbol) {
+  const inserted = path === "app/orders.py" && symbol === "save_order" && state.revision ? 2 : 0;
+  return 1 + inserted + Object.entries(fixture[path]).slice(0, Object.keys(fixture[path]).indexOf(symbol))
+    .reduce((sum, [, lines]) => sum + lines.length + 2, 0);
+}
+
+function demoInspect({path, symbol, focus}) {
+  const symbols = Object.keys(fixture[path] || {});
+  const found = symbol || symbols[0];
+  const line = demoLine(path, found);
+  const changed = found === "reserve_order" && state.revision > 0;
+  const lines = changed ? ["def reserve_order(order):", "    reserve_stock(order.items)", "    result = save_order(order)", "    publish_reserved(result)", "    return result"] : fixture[path][found];
+  const lookup = {
+    checkout:[call("validate",line+1,path,"validate"),call("reserve_order",line+2,"app/orders.py","reserve_order")],
+    reserve_order:[call("reserve_stock",line+1,"app/inventory.py","reserve_stock"),call("save_order",line+2,path,"save_order")],
+    validate:[call("ValueError",line+2)],
+    save_order:[call("store.insert",line+1)],
+    reserve_stock:[call("warehouse.reserve",line+1)],
+    publish_reserved:[call("bus.publish",line+1)],
+  };
+  if (changed) lookup.reserve_order.push(call("publish_reserved",line+3,"app/events.py","publish_reserved"));
+  const change = path === "app/orders.py" && state.revision ? {issue:"",lines:["@@ -1,3 +1,5 @@", " def reserve_order(order):", "     reserve_stock(order.items)", "-    return save_order(order)", "+    result = save_order(order)", "+    publish_reserved(result)", "+    return result"]} : null;
+  const step = (text, index) => {
+    const label = text.trim();
+    const kind = label.startsWith("return ") ? "return" : label.startsWith("raise ") ? "raise" : "statement";
+    return {kind,label,line:line+index,branches:[]};
+  };
+  const flow = found === "validate" ? [{kind:"condition",label:lines[1].trim(),line:line+1,branches:[
+    {label:"branchTrue",steps:[step(lines[2],2)]},{label:"branchFalse",steps:[]},
+  ]}] : lines.slice(1).map((text,index)=>step(text,index+1));
+  const cards = lookup[found].filter(edge=>edge.target).map(edge=>({...edge.target,sites:[edge.line],labels:[edge.label],
+    preview:fixture[edge.target.path][edge.target.symbol]}));
+  return {path,symbol:found,line,focus:focus || line,issue:"",symbols,calls:lookup[found],flow,preview:lines.map((text,i)=>({line:line+i,text})),
+    canvasPreview:lines,cards,change,callChanges:change ? {added:changed ? ["publish_reserved"] : [],removed:[]} : null,python:true};
+}
+
+function updateFileOptions() {
+  $("files").replaceChildren(...state.files.map(path => {
+    const option = node("option");
+    option.value = path;
+    return option;
+  }));
+}
+
+function renderFeed() {
+  const entries = state?.activity.filter(item => !filter || item.source === filter) || [];
+  $("empty-feed").hidden = entries.length > 0;
+  $("empty-feed").textContent = filter === "agent" && state && !state.agent ? t("fileOnly") : t("waiting");
+  $("feed").replaceChildren(...entries.map(item => {
+    const row = node("li", undefined, "event");
+    const header = node("div", undefined, "event-head");
+    const origin = node("mark", item.kind === "design" ? t("design") : item.source === "agent" ? (providers[item.provider] || "Codex") : t("fileChanges"), item.source);
+    if (item.session) origin.title = t("session",{id:item.session});
+    header.append(origin,node("time",item.time));
+    const caption = t(labels[item.kind] || item.kind) + (item.state ? " · " + t(item.state) : "");
+    row.append(header,item.kind === "design" ? control(caption,()=>setView("design"),"event-path event-label") : node("span",caption,"event-label"));
+    if (item.path) {
+      const path = state.files.includes(item.path)
+        ? control(item.path, () => {setView(item.kind === "file_change" || item.source === "workspace" ? "diff" : "source");inspect({path:item.path,symbol:""},[]);}, "event-path mono wrap")
+        : item.kind === "removed"
+          ? control(item.path, () => inspectRemoved(item.path), "event-path mono wrap")
+          : node("span",item.path,"event-path mono wrap");
+      row.append(path);
+    }
+    return row;
+  }));
+}
+
+function arrows(count) {
+  const svg = document.createElementNS(ns,"svg");
+  svg.setAttribute("viewBox","0 0 200 48");
+  svg.setAttribute("preserveAspectRatio","none");
+  svg.setAttribute("class","arrows");
+  svg.setAttribute("aria-hidden","true");
+  for (let i=0;i<count;i++) {
+    const x = (i + .5) * 200 / count;
+    const path = document.createElementNS(ns,"path");
+    path.setAttribute("d",`M 100 0 C 100 24 ${x} 24 ${x} 43 M ${x-2} 39 L ${x} 44 L ${x+2} 39`);
+    svg.append(path);
+  }
+  return svg;
+}
+
+function renderInspect() {
+  const result = details;
+  $("file-lookup").value = result.path;
+  const options = result.symbols.map(name => new Option(name,name));
+  $("symbol-lookup").replaceChildren(...options);
+  $("symbol-lookup").value = result.symbol;
+  $("symbol-lookup").disabled = options.length === 0;
+  const crumbs = $("crumbs");
+  crumbs.replaceChildren();
+  trail.forEach((parent, i) => {
+    crumbs.append(control(parent.symbol || parent.path, () => inspect(parent, trail.slice(0,i))),node("span","›"));
+  });
+  crumbs.append(node("span",result.symbol || result.path));
+
+  renderDiagram(result);
+  renderSource(result);
+  renderEvidence(result);
+  showProblem(result.issue ? t("parseIssue") : "");
+}
+
+function renderDiagram(result) {
+  const diagram = $("diagram");
+  if (graphView === "modules") { renderModules(diagram); return; }
+  if (graphView === "canvas") { renderCanvas(diagram,result); return; }
+  if (graphView === "sequence") { renderSequence(diagram,result); return; }
+  if (graphView === "flow") { renderFlow(diagram,result); return; }
+  const root = node("div",undefined,"root-node");
+  root.append(node("strong",result.symbol || result.path),node("small",result.path + ":" + result.line,"mono"));
+  diagram.replaceChildren(root);
+  const resolved = result.calls.filter(edge => edge.target);
+  const unresolved = result.calls.filter(edge => !edge.target);
+  const finalPage = Math.max(0,Math.ceil(resolved.length / 3)-1);
+  page = Math.min(page, finalPage);
+  const visible = resolved.slice(page * 3, page * 3 + 3);
+  if (visible.length) {
+    const targets = node("div",undefined,"targets");
+    targets.style.setProperty("--count",String(visible.length));
+    for(const edge of visible) {
+      const target = control("",()=>inspect(edge.target,[...trail,selected]),"target");
+      target.append(node("strong",edge.target.symbol),node("small",t("callSiteLine",{line:edge.line})+" · "+edge.target.path,"mono"));
+      targets.append(target);
+    }
+    diagram.append(arrows(visible.length),targets);
+  } else {
+    diagram.append(node("p",result.python ? t("noTargets") : t("pythonCalls"),"graph-empty"));
+  }
+  const footer = node("div",undefined,"graph-foot");
+  footer.append(node("span",t("callCounts",{resolved:resolved.length,unresolved:unresolved.length})));
+  if(finalPage) {
+    const pager = node("div",undefined,"actions");
+    const previous = control(t("previous"),()=>{page--;renderInspect();});
+    const next = control(t("next"),()=>{page++;renderInspect();});
+    previous.disabled = page===0;
+    next.disabled = page===finalPage;
+    pager.append(previous,next);
+    footer.append(pager);
+  }
+  diagram.append(footer);
+  if (unresolved.length) {
+    const details = node("details");
+    const list = node("ul");
+    list.append(...unresolved.map(edge => node("li",callLabel(edge) + " · L" + edge.line,"mono wrap")));
+    details.append(node("summary",t("unresolvedCalls")),list);
+    diagram.append(details);
+  }
+}
+
+function moduleApi(endpoint, query={}) {
+  if (!demo) return api("/api/"+endpoint+"?"+new URLSearchParams(query));
+  const names = state.files.map(path=>path.replace(/\.py$/,""));
+  const pairs = [[0,1,3],[1,2,2],[1,3,4]].filter(([from,to])=>to!==3 || state.revision);
+  const edges = pairs.map(([from,to,line])=>({source:names[from],target:names[to],count:1,
+    example:{path:state.files[from],line,target:state.files[to]}}));
+  if (endpoint === "modules") return Promise.resolve({modules:names.map(name=>({name,count:1})),
+    edges,parsed:names.length,skipped:0,files:names.length,revision:state.revision});
+  if (endpoint === "module") return Promise.resolve({files:[state.files[names.indexOf(query.name)]],
+    edges:edges.filter(edge=>edge.source===query.name || edge.target===query.name)});
+  return Promise.resolve({imports:edges.filter(edge=>edge.example.path===query.path)
+    .map(edge=>({path:edge.example.target,line:edge.example.line}))});
+}
+
+function loadModules() {
+  if (modulesRequest) return modulesRequest;
+  modulesRequest = moduleApi("modules").then(async result=>{
+    modules = result;
+    if (activeModule && !result.modules.some(item=>item.name===activeModule)) {
+      activeModule = null;
+      moduleDetails = null;
+      moduleFilePath = "";
+    }
+    if (activeModule) await fetchModuleDetails(activeModule);
+    if (graphView === "modules") renderModules($("diagram"));
+  }).catch(error=>showProblem(error.message)).finally(()=>{modulesRequest = null;});
+  return modulesRequest;
+}
+
+async function fetchModuleDetails(name) {
+  const result = await moduleApi("module",{name});
+  if (activeModule !== name) return;
+  moduleDetails = result;
+  if (moduleFilePath && !result.files.includes(moduleFilePath)) {
+    moduleFilePath = "";
+    moduleImports = [];
+  }
+  const path = moduleFilePath;
+  if (path) {
+    const imported = await moduleApi("imports",{path});
+    if (activeModule === name && moduleFilePath === path) moduleImports = imported.imports;
+  }
+}
+
+async function chooseModule(name) {
+  if (activeModule !== name) {
+    activeModule = name || null;
+    moduleDetails = null;
+    moduleFilePath = "";
+    moduleImports = [];
+    moduleFilter = "";
+    moduleFileLimit = 40;
+  }
+  renderModules($("diagram"));
+  if (!name) return;
+  try {
+    await fetchModuleDetails(name);
+    if (graphView === "modules" && activeModule === name) {
+      renderModules($("diagram"));
+      $("diagram").querySelector?.(".module-layout")?.scrollIntoView({block:"nearest"});
+    }
+  } catch(error) {showProblem(error.message);}
+}
+
+async function selectModuleFile(path) {
+  moduleFilePath = path;
+  moduleImports = [];
+  const changed = moduleFileChanged(path);
+  try {
+    await inspect({path,symbol:""},[],false,changed ? "diff" : "source");
+    const result = await moduleApi("imports",{path});
+    if (moduleFilePath !== path) return;
+    moduleImports = result.imports;
+    if (graphView === "modules") renderModules($("diagram"));
+  } catch(error) {showProblem(error.message);}
+}
+
+function openFromModules(target) {
+  setGraphView("canvas");
+  const changed = moduleFileChanged(target.path);
+  inspect(target,[],false,target.focus ? "source" : changed ? "diff" : "source");
+}
+
+function moduleFileChanged(path) {
+  return moduleDetails?.changed?.includes(path) ||
+    state.activity.some(item=>item.source==="workspace" && item.path===path);
+}
+
+function moduleDisplay(name) {
+  return name === "." ? t("rootModule") : name;
+}
+
+function moduleElement(name, attrs={}) {
+  const element = document.createElementNS(ns,name);
+  for (const [key,value] of Object.entries(attrs)) element.setAttribute(key,String(value));
+  return element;
+}
+
+function renderModuleMap(data) {
+  const width = 740, rowHeight = 76, columns = 5;
+  const height = Math.max(76,Math.ceil(data.modules.length/columns)*rowHeight);
+  const positions = new Map(data.modules.map((mod,index)=>[mod.name,
+    {x:width/columns*(.5+index%columns),y:rowHeight*(.5+Math.floor(index/columns))}]));
+  const viewport = node("div",undefined,"module-map");
+  viewport.tabIndex = 0;
+  viewport.setAttribute("role","region");
+  viewport.setAttribute("aria-label",t("moduleGraphLabel"));
+  const plane = node("div",undefined,"module-plane");
+  plane.style.height = height+"px";
+  const svg = moduleElement("svg",{viewBox:`0 0 ${width} ${height}`,preserveAspectRatio:"none","aria-hidden":"true"});
+  const defs = moduleElement("defs");
+  const marker = moduleElement("marker",{id:"module-arrow",markerWidth:6,markerHeight:6,refX:5,refY:3,orient:"auto"});
+  marker.append(moduleElement("path",{d:"M0 0 L6 3 L0 6 Z",fill:"#55789f"}));
+  defs.append(marker);
+  svg.append(defs);
+  const shown = activeModule ? data.edges.filter(edge=>edge.source===activeModule || edge.target===activeModule)
+    : allModuleLinks ? data.edges : data.edges.slice(0,20);
+  const near = new Set(shown.flatMap(edge=>[edge.source,edge.target]));
+  for (const edge of shown) {
+    const a=positions.get(edge.source), b=positions.get(edge.target);
+    const horizontal = Math.abs(a.x-b.x) > Math.abs(a.y-b.y);
+    const dx=horizontal ? Math.sign(b.x-a.x)*60 : 0;
+    const dy=horizontal ? 0 : Math.sign(b.y-a.y)*24;
+    const bend=horizontal ? (a.x+b.x)/2 : (a.y+b.y)/2;
+    const d=horizontal
+      ? `M ${a.x+dx} ${a.y} C ${bend} ${a.y}, ${bend} ${b.y}, ${b.x-dx} ${b.y}`
+      : `M ${a.x} ${a.y+dy} C ${a.x} ${bend}, ${b.x} ${bend}, ${b.x} ${b.y-dy}`;
+    svg.append(moduleElement("path",{d,class:activeModule ? "module-line focus" : "module-line","marker-end":"url(#module-arrow)"}));
+  }
+  plane.append(svg);
+  for (const item of data.modules) {
+    const pos=positions.get(item.name);
+    const button=control(moduleDisplay(item.name),()=>chooseModule(item.name),"module-node");
+    button.style.left = pos.x/width*100+"%";
+    button.style.top = pos.y+"px";
+    button.setAttribute("aria-pressed",String(activeModule===item.name));
+    if (activeModule && activeModule!==item.name && !near.has(item.name)) button.setAttribute("data-unrelated","");
+    button.append(node("small",t("moduleFileCount",{count:item.count})));
+    plane.append(button);
+  }
+  viewport.append(plane);
+  return viewport;
+}
+
+function renderModuleFiles(pane, record) {
+  const filter = node("input");
+  filter.placeholder = t("filterFiles");
+  filter.setAttribute("aria-label",t("filterFiles"));
+  filter.value = moduleFilter;
+  const files = node("ul",undefined,"module-list");
+  const more = control(t("moreFiles"),()=>{moduleFileLimit+=40;listFiles();});
+  function listFiles() {
+    const matches = record.files.filter(path=>path.toLowerCase().includes(moduleFilter.toLowerCase()));
+    files.replaceChildren(...matches.slice(0,moduleFileLimit).map(path=>{
+      const row = node("li");
+      const label = activeModule !== "." && path.startsWith(activeModule+"/") ? path.slice(activeModule.length+1) : path;
+      const button = control(label,()=>selectModuleFile(path),"mono");
+      button.title = path;
+      if (path===moduleFilePath) button.setAttribute("aria-current","true");
+      row.append(button);
+      if (moduleFileChanged(path)) row.append(node("small",t("changed"),"module-badge"));
+      return row;
+    }));
+    if (!matches.length) files.append(node("li",t("noMatchingFiles"),"muted small"));
+    more.hidden = matches.length<=moduleFileLimit;
+  }
+  filter.addEventListener("input",()=>{moduleFilter=filter.value;moduleFileLimit=40;listFiles();});
+  pane.append(node("h3",moduleDisplay(activeModule)),filter,files,more);
+  listFiles();
+}
+
+function renderModuleDetails() {
+  const layout = node("div",undefined,"module-layout");
+  const files = node("section",undefined,"module-pane");
+  const relations = node("section",undefined,"module-pane");
+  renderModuleFiles(files,moduleDetails);
+  layout.append(files,relations);
+  if (moduleFilePath && details?.path===moduleFilePath) {
+    relations.append(node("h3",t("fileOutline")),node("code",moduleFilePath,"muted small wrap"));
+    if (details.symbols.length) {
+      const symbols=node("ul",undefined,"module-list");
+      for (const symbol of details.symbols) {
+        const row=node("li");
+        row.append(control(symbol,()=>openFromModules({path:moduleFilePath,symbol}),"mono"));
+        symbols.append(row);
+      }
+      relations.append(symbols);
+    } else {
+      relations.append(node("p",t("noSymbols"),"muted small"),
+        control(t("openFileCanvas"),()=>openFromModules({path:moduleFilePath,symbol:""})));
+    }
+    relations.append(node("h3",t("fileImports")));
+    if (moduleImports.length) {
+      const imports=node("ul",undefined,"module-list");
+      for (const entry of moduleImports) {
+        const row=node("li");
+        row.append(control("L"+entry.line,()=>openFromModules({path:moduleFilePath,symbol:details.symbol,focus:entry.line}),"mono"),
+          control(entry.path,()=>openFromModules({path:entry.path,symbol:""}),"mono"));
+        imports.append(row);
+      }
+      relations.append(imports);
+    } else relations.append(node("p",t("noInternalImports"),"muted small"));
+  } else {
+    for (const [direction,key,other] of [["source","dependencies","target"],["target","dependents","source"]]) {
+      relations.append(node("h3",t(key)));
+      const list=node("ul",undefined,"module-list");
+      for(const edge of moduleDetails.edges.filter(edge=>edge[direction]===activeModule)) {
+        const row=node("li");
+        row.append(control(moduleDisplay(edge[other]),()=>chooseModule(edge[other]),"mono"),
+          node("small",t("importCount",{count:edge.count})),
+          control(t("importExample")+" L"+edge.example.line,()=>openFromModules({path:edge.example.path,symbol:"",focus:edge.example.line})));
+        list.append(row);
+      }
+      if (!list.children.length) list.append(node("li",t("noInternalImports"),"muted small"));
+      relations.append(list);
+    }
+  }
+  return layout;
+}
+
+function renderModules(diagram) {
+  if (!modules) {
+    diagram.replaceChildren(node("p",t("modulesLoading"),"graph-empty"));
+    if (state) loadModules();
+    return;
+  }
+  const previous = diagram.querySelector?.(".module-map");
+  const toolbar=node("div",undefined,"module-toolbar");
+  const dropdown=node("select");
+  dropdown.setAttribute("aria-label",t("locateModule"));
+  dropdown.append(new Option(t("locateModule"),""),...modules.modules.map(mod=>new Option(moduleDisplay(mod.name),mod.name)));
+  dropdown.value=activeModule || "";
+  dropdown.addEventListener("change",()=>chooseModule(dropdown.value));
+  toolbar.append(dropdown,control(t(activeModule ? "moduleOverview" : allModuleLinks ? "showOverview" : "showAllLinks"),()=>{
+    if (activeModule) chooseModule("");
+    else {allModuleLinks=!allModuleLinks;renderModules(diagram);}
+  }));
+  const map=renderModuleMap(modules);
+  const coverage=t("moduleCoverage",{modules:modules.modules.length,files:modules.files,parsed:modules.parsed})+
+    (modules.skipped ? t("skippedImports",{count:modules.skipped}) : "");
+  diagram.replaceChildren(toolbar,map,node("p",coverage,"module-caption"),node("p",t("moduleHint"),"module-caption"));
+  if (previous) {map.scrollLeft=previous.scrollLeft;map.scrollTop=previous.scrollTop;}
+  if (!activeModule && !allModuleLinks && modules.edges.length>20) diagram.append(node("p",t("overviewLimit",{count:20}),"module-caption"));
+  if (moduleDetails) diagram.append(renderModuleDetails());
+  else diagram.append(node("p",t(activeModule ? "modulesLoading" : "selectModule"),"module-caption"));
+}
+
+function renderCanvas(diagram, result) {
+  const recent = new Map();
+  for (const item of state.activity) {
+    if (item.source === "workspace" && item.path && !recent.has(item.path)) recent.set(item.path,item.kind);
+  }
+  const records = result.cards || [];
+  const lastPage = Math.max(0,Math.ceil(records.length / 3)-1);
+  canvasPage = Math.min(canvasPage,lastPage);
+  const recordsShown = records.slice(canvasPage*3,canvasPage*3+3);
+  const priorWindow = diagram.querySelector?.(".canvas-window");
+  const windowBox = node("div",undefined,"canvas-window");
+  windowBox.tabIndex = 0;
+  windowBox.setAttribute("role","region");
+  windowBox.setAttribute("aria-label",t("canvasRegion"));
+  const sheet = node("div",undefined,"canvas-sheet");
+  const scaleText = node("span",undefined,"canvas-scale mono");
+  const zoomOut = control(t("zoomOut"),()=>zoom(canvasScale-.15));
+  const zoomIn = control(t("zoomIn"),()=>zoom(canvasScale+.15));
+
+  function zoom(next) {
+    canvasScale = Math.min(1.6,Math.max(.5,Math.round(next*100)/100));
+    sheet.style.setProperty("--canvas-scale",String(canvasScale));
+    scaleText.textContent = Math.round(canvasScale*100)+"%";
+    zoomOut.disabled = canvasScale === .5;
+    zoomIn.disabled = canvasScale === 1.6;
+  }
+
+  function card(data, isRoot=false) {
+    const wrapper = node("article",undefined,isRoot ? "canvas-card canvas-root" : "canvas-card");
+    const header = node("div",undefined,"canvas-card-head");
+    const titleBox = node("div",undefined,"wrap");
+    const target = {path:data.path,symbol:data.symbol};
+    const openDefinition = ()=>isRoot ? focusSource(result.line) : inspect(target,[...trail,selected]);
+    titleBox.append(control(data.symbol || data.path,openDefinition,"canvas-name wrap"),
+      node("code",data.path+":"+data.line,"canvas-file wrap"));
+    header.append(titleBox);
+    const change = recent.get(data.path);
+    if ((change && change !== "removed") || (isRoot && result.change?.lines.length)) {
+      wrapper.setAttribute("data-saved","");
+      const openDiff = async ()=>{
+        if (isRoot) setView("diff");
+        else await inspect(target,[...trail,selected],false,"diff");
+        if (view === "diff") $("evidence-diff").scrollIntoView?.({block:"nearest"});
+      };
+      header.append(control(change === "added" ? t("fileAdded") : t("changed"),openDiff,"canvas-tag"));
+    }
+    wrapper.append(header);
+    if (!isRoot) {
+      const sites = node("div",undefined,"canvas-sites");
+      sites.append(node("span",t("callSites")));
+      for (const line of data.sites.slice(0,4)) sites.append(control("L"+line,()=>focusSource(line),"mono"));
+      if (data.sites.length > 4) sites.append(node("span","+"+(data.sites.length-4)));
+      if (data.labels.some(label=>result.callChanges?.added.includes(label))) {
+        sites.append(node("span",t("newCall"),"canvas-new"));
+      }
+      wrapper.append(sites);
+    }
+    if (data.preview.length) {
+      const preview = node("pre");
+      preview.append(...data.preview.map((text,i)=>node("span",String(data.line+i).padStart(4," ")+"  "+text)));
+      wrapper.append(preview);
+    }
+    return wrapper;
+  }
+
+  const toolbar = node("div",undefined,"canvas-bar");
+  const actions = node("div",undefined,"actions");
+  toolbar.append(node("span",t("canvasScope"),"muted small"),actions);
+  actions.append(zoomOut,scaleText,zoomIn,control(t("fit"),()=>{zoom(windowBox.clientWidth / Math.max(560,sheet.offsetWidth));windowBox.scrollLeft=0;}));
+  zoom(canvasScale);
+  sheet.append(card({...result,preview:result.canvasPreview || []},true));
+  if (recordsShown.length) {
+    const group = node("div",undefined,"canvas-cards");
+    group.style.setProperty("--count",String(recordsShown.length));
+    group.append(...recordsShown.map(target=>card(target)));
+    sheet.append(arrows(recordsShown.length),group);
+  } else {
+    sheet.append(node("p",t("noStaticCalls"),"graph-empty"));
+  }
+  windowBox.append(sheet);
+  enablePan(windowBox);
+  diagram.replaceChildren(toolbar,windowBox);
+  if (priorWindow) {
+    windowBox.scrollLeft=priorWindow.scrollLeft;
+    windowBox.scrollTop=priorWindow.scrollTop;
+  }
+  const footer = node("div",undefined,"graph-foot");
+  const unknown = result.calls.filter(edge=>!edge.target).length;
+  footer.append(node("span",t("canvasCounts",{targets:records.length,unresolved:unknown})+(result.moreCards ? t("moreTargets",{count:result.moreCards}) : "")));
+  if (lastPage) {
+    const pager = node("div",undefined,"actions");
+    const previous = control(t("previous"),()=>{canvasPage--;renderDiagram(result);});
+    const next = control(t("next"),()=>{canvasPage++;renderDiagram(result);});
+    previous.disabled = canvasPage === 0;
+    next.disabled = canvasPage === lastPage;
+    pager.append(previous,next);
+    footer.append(pager);
+  }
+  diagram.append(footer);
+}
+
+function enablePan(viewport) {
+  let origin;
+  viewport.addEventListener("pointerdown",event=>{
+    if (event.button !== 0 || event.pointerType !== "mouse" || event.target.closest("button, pre")) return;
+    origin = {x:event.clientX,y:event.clientY,left:viewport.scrollLeft,top:viewport.scrollTop};
+    viewport.setPointerCapture(event.pointerId);
+    viewport.setAttribute("data-panning","");
+  });
+  viewport.addEventListener("pointermove",event=>{
+    if (!origin) return;
+    viewport.scrollLeft = origin.left + origin.x - event.clientX;
+    viewport.scrollTop = origin.top + origin.y - event.clientY;
+  });
+  viewport.addEventListener("lostpointercapture",()=>{
+    origin = null;
+    viewport.removeAttribute("data-panning");
+  });
+}
+
+function renderSource(result) {
+  const line = result.focus || result.line;
+  $("codepanel").hidden = false;
+  $("location").textContent = result.path + ":" + line;
+  $("excerpt").replaceChildren(...result.preview.map(line=>{
+    const row = node("span",String(line.line).padStart(4," ")+"  "+line.text);
+    if(line.line===(result.focus || result.line)) row.setAttribute("data-selected","");
+    return row;
+  }));
+  $("open-source").disabled = demo || !state.canOpen || Boolean(result.issue);
+  $("open-source").textContent = demo ? t("demoZed") : state.canOpen ? t("zed") : t("missingZed");
+}
+
+async function focusSource(line) {
+  const request = ++inspectId;
+  const target = {...selected,focus:line};
+  try {
+    const result = demo ? demoInspect(target) : await api("/api/inspect?" + new URLSearchParams(target));
+    if (request !== inspectId) return;
+    details = result;
+    setView("source");
+    renderSource(result);
+    const row = $("excerpt").querySelector?.("[data-selected]");
+    row?.scrollIntoView({block:"nearest"});
+  } catch (error) {
+    if (request === inspectId) showProblem(error.message);
+  }
+}
+
+function renderSequence(diagram, result) {
+  const previous = diagram.querySelector?.(".sequence");
+  const resolved = result.calls.filter(call=>call.target);
+  const unresolved = result.calls.length-resolved.length;
+  const visible = sequenceShowUnresolved || !resolved.length ? result.calls : resolved;
+  const toolbar = node("div",undefined,"sequence-tools");
+  toolbar.append(node("p",t("sequenceNote")));
+  diagram.replaceChildren(toolbar);
+  if (!visible.length || result.issue) {
+    diagram.append(node("p",t("noCalls"),"graph-empty"));
+    return;
+  }
+  if (resolved.length && unresolved) {
+    const toggle=control(t(sequenceShowUnresolved ? "hideUnresolved" : "showUnresolved",{count:unresolved}),()=>{
+      sequenceShowUnresolved=!sequenceShowUnresolved;
+      sequencePage=0;
+      renderSequence(diagram,result);
+    });
+    toggle.setAttribute("aria-pressed",String(sequenceShowUnresolved));
+    toolbar.append(toggle);
+  } else if (!resolved.length) {
+    diagram.append(node("p",t("unresolvedOnly"),"diagram-note"));
+  }
+  const pageSize=12, lastPage=Math.ceil(visible.length/pageSize)-1;
+  sequencePage=Math.min(sequencePage,lastPage);
+  const start=sequencePage*pageSize;
+  const calls=visible.slice(start,start+pageSize);
+  const lanes=[result.path,...new Set(calls.map(call=>call.target?.path ?? null).filter(path=>path!==result.path))];
+  const gutter=60, laneWidth=155;
+  const center=index=>gutter+laneWidth*(index+.5);
+  const sequence = node("div",undefined,"sequence");
+  sequence.tabIndex=0;
+  sequence.setAttribute("role","region");
+  sequence.setAttribute("aria-label",t("sequence"));
+  const sheet=node("div",undefined,"sequence-sheet");
+  sheet.style.setProperty("--lanes",String(lanes.length));
+  sheet.style.setProperty("--gutter",gutter+"px");
+  sheet.style.setProperty("--lane",laneWidth+"px");
+  const header = node("div",undefined,"sequence-head");
+  const body=node("div",undefined,"sequence-body");
+  header.append(node("span",t("sourceLine"),"sequence-axis"));
+  lanes.forEach((path,index)=>{
+    const actor=node("div",undefined,"sequence-actor"+(index===0 ? " caller" : ""));
+    const file=path?.split("/").at(-1);
+    actor.append(node("strong",index===0 ? result.symbol || file : file || t("unresolvedLane")));
+    if (index===0) actor.append(node("small",t("caller")+" · "+file));
+    if (path) actor.title=path;
+    header.append(actor);
+    const life=node("div",undefined,"sequence-life");
+    life.style.left=center(index)+"px";
+    life.setAttribute("aria-hidden","true");
+    body.append(life);
+  });
+  for (const edge of calls) {
+    const row = node("div",undefined,"sequence-row");
+    const lane=lanes.indexOf(edge.target?.path ?? null);
+    const self=lane===0;
+    const style=self ? " self" : edge.target ? "" : " unresolved";
+    const line=control("L"+edge.line,()=>focusSource(edge.line),"mono sequence-site");
+    line.title=t("callSiteLine",{line:edge.line});
+    const arrow=node("div",undefined,"sequence-arrow"+style);
+    const width=self ? 37 : center(lane)-center(0);
+    arrow.style.left=center(0)+"px";
+    arrow.style.width=width+"px";
+    arrow.setAttribute("aria-hidden","true");
+    const message=control(callLabel(edge),
+      ()=>edge.target ? inspect(edge.target,[...trail,selected]) : focusSource(edge.line),"mono sequence-message"+style);
+    message.style.left=(center(0)+6)+"px";
+    message.style.setProperty("--message-width",(self ? laneWidth-12 : width-12)+"px");
+    message.title=edge.target
+      ? t("functionDefinition",{name:edge.target.symbol})+" · "+edge.target.path
+      : t("unresolvedSite")+" · L"+edge.line;
+    row.append(line,message,arrow);
+    body.append(row);
+  }
+  sheet.append(header,body);
+  sequence.append(sheet);
+  diagram.append(sequence);
+  if (previous) sequence.scrollLeft=previous.scrollLeft;
+  const footer=node("div",undefined,"sequence-footer");
+  footer.append(node("span",t("sequenceRange",{first:start+1,last:start+calls.length,total:visible.length})));
+  if (calls.some(edge=>edge.target?.path===result.path)) footer.append(node("span","↩ "+t("sameFile")));
+  if (lastPage) {
+    const pager=node("div",undefined,"actions");
+    const earlier=control(t("previous"),()=>{sequencePage--;renderSequence(diagram,result);});
+    const later=control(t("next"),()=>{sequencePage++;renderSequence(diagram,result);});
+    earlier.disabled=sequencePage===0;
+    later.disabled=sequencePage===lastPage;
+    pager.append(earlier,later);
+    footer.append(pager);
+  }
+  diagram.append(footer);
+  if (result.callsTruncated) diagram.append(node("p",t("callLimit"),"diagram-note"));
+}
+
+function renderFlow(diagram, result) {
+  diagram.replaceChildren(node("p",t("flowNote"),"diagram-note"));
+  if (!result.flow) {
+    diagram.append(node("p",t("selectPython"),"graph-empty"));
+    return;
+  }
+  function flowList(steps) {
+    const list = node("ol",undefined,"flow-list");
+    for (const step of steps) {
+      const item = node("li");
+      if (step.kind === "omitted") {
+        item.append(node("p",t("stepsOmitted"),"diagram-note"));
+        list.append(item);
+        continue;
+      }
+      const action = control("",()=>focusSource(step.line),"flow-step "+step.kind);
+      action.append(node("small",t(step.kind)+" · L"+step.line),node("code",step.label,"wrap"));
+      item.append(action);
+      if (step.branches.length) {
+        const lanes = node("div",undefined,"flow-branches");
+        for (const branch of step.branches) {
+          const lane = node("div",undefined,"flow-lane");
+          lane.append(node("p",t(branch.label)),branch.steps.length ? flowList(branch.steps) : node("p",t("followBranch"),"flow-empty"));
+          lanes.append(lane);
+        }
+        item.append(lanes);
+      }
+      list.append(item);
+    }
+    return list;
+  }
+  const flow = node("div",undefined,"flow");
+  flow.append(flowList(result.flow));
+  diagram.append(flow);
+}
+
+function setView(next) {
+  view = next;
+  for (const key of ["source","diff","design"]) {
+    $("view-" + key).setAttribute("aria-pressed",String(key === view));
+    $("evidence-" + key).hidden = key !== view;
+  }
+}
+
+function renderEvidence(result) {
+  const change = result.change;
+  $("diff-note").textContent = !change ? t("waitingDiff") : t(change.issue) ||
+    (!change.lines.length ? t("sameSnapshots") : change.truncated ? t("truncatedDiff") : t("latestSave"));
+  $("diff").hidden = !change?.lines.length;
+  const tones = {"+":"added","-":"removed","@":"hunk"};
+  $("diff").replaceChildren(...(change?.lines || []).map(line => node("span",line,tones[line[0]])));
+  const delta = result.callChanges;
+  $("design-note").textContent = !result.python ? t("pythonDelta") : !delta ? t("waitingDelta") :
+    delta.added.length || delta.removed.length ? t("delta") : t("noDelta");
+  $("call-delta").replaceChildren(
+    ...(delta?.added || []).map(name => node("li","+ " + name,"added")),
+    ...(delta?.removed || []).map(name => node("li","− " + name,"removed")),
+  );
+}
+
+function renderDesign() {
+  const record = state.design;
+  $("record-empty").hidden = Boolean(record);
+  $("record-fields").hidden = !record;
+  for (const key of ["decision","reason","flow"]) $("record-" + key).textContent = record?.[key] || "";
+}
+
+function renderAutoOpen() {
+  const button = $("auto-open");
+  const enabled = state?.autoOpenClients?.[autoClient];
+  $("auto-client").hidden = !state?.autoOpenClients;
+  $("auto-client").disabled = autoOpenPending;
+  button.hidden = typeof enabled !== "boolean";
+  if (button.hidden) return;
+  const values = {client:providers[autoClient]};
+  button.textContent = t(enabled ? "autoOpenOn" : "autoOpenOff",values);
+  button.title = t("autoOpenHint",values);
+  button.disabled = !online || autoOpenPending;
+  button.setAttribute("aria-pressed", String(enabled));
+}
+
+async function inspectRemoved(path) {
+  const request = ++inspectId;
+  try {
+    const result = await api("/api/change?" + new URLSearchParams({path}));
+    if (request !== inspectId) return;
+    selected = null;
+    details = result;
+    trail = [];
+    $("file-lookup").value = path;
+    $("symbol-lookup").replaceChildren();
+    $("symbol-lookup").disabled = true;
+    $("crumbs").replaceChildren();
+    $("diagram").replaceChildren(node("p",t("deleted"),"graph-empty"));
+    $("codepanel").hidden = false;
+    $("location").textContent = path;
+    $("excerpt").replaceChildren();
+    $("open-source").disabled = true;
+    $("open-source").textContent = t("fileDeleted");
+    renderEvidence(result);
+    setView("diff");
+    showProblem("");
+  } catch (error) {
+    if (request === inspectId) showProblem(error.message);
+  }
+}
+
+async function inspect(target, path, refresh=false, evidenceView) {
+  const request = ++inspectId;
+  try {
+    const result = demo ? demoInspect(target) : await api("/api/inspect?" + new URLSearchParams(target));
+    if (request !== inspectId) return;
+    selected = {path:result.path,symbol:result.symbol};
+    details = result;
+    trail = path;
+    if(!refresh) {page = 0;sequencePage = 0;canvasPage = 0;}
+    if(evidenceView) setView(evidenceView);
+    renderInspect();
+  } catch (error) {
+    if (request === inspectId) showProblem(error.message);
+  }
+}
+
+async function poll() {
+  try {
+    const next = await api("/api/state");
+    const previous = state;
+    state = next;
+    if (!online) {
+      online = true;
+      $("connection").textContent = t("live");
+      $("connection").setAttribute("data-live","");
+      $("workspace-name").textContent = next.project;
+      $("activity-caption").textContent = next.agent ? t("liveActivity") : t("liveFiles");
+    }
+    renderAutoOpen();
+    if (!previous || previous.revision !== next.revision) updateFileOptions();
+    if (!previous || previous.activity[0]?.id !== next.activity[0]?.id) {
+      renderFeed();
+      renderDesign();
+    }
+    if (graphView === "modules" && modules?.revision !== next.revision) loadModules();
+    if (!selected && next.entry.path && !details) await inspect(next.entry,[]);
+    else if (previous?.revision !== next.revision && selected) await inspect({...selected,focus:details?.focus || details?.line},trail,true);
+  } catch {
+    online = false;
+    $("connection").textContent = t("disconnected");
+    $("connection").removeAttribute("data-live");
+    renderAutoOpen();
+  } finally {
+    setTimeout(poll,1100);
+  }
+}
+
+function advanceDemo() {
+  if (demoStep >= 4) {
+    demoStep = 0;
+    state.activity = [];
+    state.revision = 0;
+    state.design = null;
+    renderDesign();
+    $("demo-next").textContent = t("nextDemo");
+    setView("source");
+    renderFeed();
+    inspect({path:"app/routes.py",symbol:"checkout"},[]);
+    return;
+  }
+  const next = [
+    [{source:"agent",kind:"turn.started"}],
+    [{source:"agent",kind:"design"},{source:"agent",kind:"file_change",path:"app/orders.py",state:"started"}],
+    [{source:"agent",kind:"file_change",path:"app/orders.py",state:"returned"},
+     {source:"workspace",kind:"modified",path:"app/orders.py"}],
+    [{source:"agent",kind:"command_execution",state:"completed"},{source:"agent",kind:"turn.completed"}],
+  ][demoStep++];
+  state.activity.unshift(...next.map(item=>({provider:demoStep < 4 ? "codex" : "claude",...item,time:`00:0${demoStep}`})).reverse());
+  if (demoStep === 2) {
+    state.design = {decision:"预留后增加订单事件发布",reason:"让下游服务接收订单状态变化",flow:"预留库存 → 保存订单 → 发布 order.reserved"};
+    renderDesign();
+  }
+  if(demoStep===3) {
+    state.revision++;
+    setView("diff");
+    inspect({path:"app/orders.py",symbol:"reserve_order"},[{path:"app/routes.py",symbol:"checkout"}]);
+  }
+  if(demoStep===4) $("demo-next").textContent = t("restartDemo");
+  renderFeed();
+}
+
+function applyLanguage() {
+  document.documentElement.lang = language;
+  $("language").value = language;
+  for (const element of document.querySelectorAll("[data-text]")) element.textContent = t(element.dataset.text);
+  for (const element of document.querySelectorAll("[data-aria]")) element.setAttribute("aria-label",t(element.dataset.aria));
+  for (const element of document.querySelectorAll("[data-placeholder]")) element.setAttribute("placeholder",t(element.dataset.placeholder));
+  $("demo-next").textContent = t(demoStep === 4 ? "restartDemo" : "nextDemo");
+  if (demo) {
+    $("connection").textContent = t("demoStatus");
+    $("workspace-name").textContent = t("demoProject");
+    $("activity-caption").textContent = t("demoIntro");
+  } else if (state) {
+    $("connection").textContent = t(online ? "live" : "disconnected");
+    $("workspace-name").textContent = state.project;
+    $("activity-caption").textContent = t(state.agent ? "liveActivity" : "liveFiles");
+  }
+  if (state) renderFeed();
+  renderAutoOpen();
+  if (graphView === "modules" && !details) renderModules($("diagram"));
+  if (!details) return;
+  if (selected) {
+    renderDiagram(details);
+    renderSource(details);
+    if (details.issue) showProblem(t("parseIssue"));
+  } else {
+    $("diagram").replaceChildren(node("p",t("deleted"),"graph-empty"));
+    $("open-source").textContent = t("fileDeleted");
+  }
+  renderEvidence(details);
+}
+
+$("language").addEventListener("change",()=>{
+  language = $("language").value === "zh-CN" ? "zh-CN" : "en";
+  try { localStorage.setItem(languageKey,language); } catch {}
+  applyLanguage();
+});
+applyLanguage();
+
+$("file-lookup").addEventListener("change",()=> {
+  const path = $("file-lookup").value.trim();
+  if(state?.files.includes(path)) {setView("source");inspect({path,symbol:""},[]);}
+  else showProblem(t("invalidFile"));
+});
+for (const key of ["source","diff","design"]) $("view-" + key).addEventListener("click",()=>setView(key));
+function setGraphView(next) {
+  graphView = next;
+  for (const tab of graphViews) $("diagram-" + tab).setAttribute("aria-pressed",String(tab === next));
+  if (next === "modules") {
+    renderModules($("diagram"));
+    if (state && modules?.revision !== state.revision) loadModules();
+  } else if (selected && details) renderDiagram(details);
+}
+for (const key of graphViews) {
+  $("diagram-" + key).setAttribute("aria-pressed",String(key === graphView));
+  $("diagram-" + key).addEventListener("click",()=>setGraphView(key));
+}
+$("symbol-lookup").addEventListener("change",()=>inspect({path:selected.path,symbol:$("symbol-lookup").value},trail));
+$("auto-client").addEventListener("change",()=>{
+  autoClient = $("auto-client").value;
+  renderAutoOpen();
+});
+$("auto-open").addEventListener("click",async()=>{
+  const client = autoClient;
+  const enabled = state?.autoOpenClients?.[client];
+  if (!online || typeof enabled !== "boolean" || autoOpenPending) return;
+  autoOpenPending = true;
+  renderAutoOpen();
+  try {
+    const result = await api("/api/auto-open",{method:"POST",headers:{
+      "Content-Type":"application/json","X-Viewer-Token":state.token,
+    },body:JSON.stringify({client,enabled:!enabled})});
+    state.autoOpenClients[result.client] = result.autoOpen;
+  } catch(error) { showProblem(error.message); }
+  finally {
+    autoOpenPending = false;
+    renderAutoOpen();
+  }
+});
+$("open-source").addEventListener("click",async()=>{
+  if(!online || !details) return;
+  try {
+    await api("/api/open",{method:"POST",headers:{"Content-Type":"application/json","X-Viewer-Token":state.token},body:JSON.stringify({path:details.path,line:details.focus || details.line})});
+  } catch(error) { showProblem(error.message); }
+});
+for (const [id,value] of [["all-events",""],["agent-events","agent"],["file-events","workspace"]]) {
+  $(id).addEventListener("click",()=>{
+    filter=value;
+    for(const other of ["all-events","agent-events","file-events"]) $(other).setAttribute("aria-pressed",String(other===id));
+    renderFeed();
+  });
+}
+if(demo) {
+  state = {files:Object.keys(fixture),canOpen:false,agent:true,revision:0,activity:[]};
+  $("connection").textContent = t("demoStatus");
+  $("workspace-name").textContent = t("demoProject");
+  $("activity-caption").textContent = t("demoIntro");
+  $("demo-next").hidden = false;
+  $("demo-next").addEventListener("click",advanceDemo);
+  updateFileOptions();
+  renderFeed();
+  inspect({path:"app/routes.py",symbol:"checkout"},[]);
+} else poll();
+</script>
+</body>
+</html>

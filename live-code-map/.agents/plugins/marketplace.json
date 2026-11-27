@@ -1,0 +1,12 @@
+{
+  "name": "live-code-map-local",
+  "plugins": [
+    {
+      "name": "live-code-map",
+      "description": "Live local coding-agent activity and source inspection.",
+      "source": {"source": "local", "path": "./"},
+      "policy": {"installation": "AVAILABLE", "authentication": "ON_INSTALL"},
+      "category": "Developer Tools"
+    }
+  ]
+}

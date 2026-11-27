@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目架构图</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0a111a; --surface: #101a27; --raised: #152131; --line: #2a3b50;
+    --ink: #edf4fb; --muted: #a7b9cc; --accent: #79dce9;
+    --wire: #8095ad; --wire-secondary: #677a95;
+    --mono: "JetBrains Mono", "SFMono-Regular", "Menlo", "Consolas", "PingFang SC", "Microsoft YaHei", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-width: 0; background: var(--bg); color: var(--ink); font: 14px/1.55 var(--mono); }
+  main { max-width: 1520px; margin: auto; padding: clamp(12px, 2.7vw, 40px); }
+  button, select { color: inherit; font: inherit; }
+  button, select { border: 1px solid var(--line); background: var(--surface); border-radius: 9px; }
+  button { cursor: pointer; padding: .45rem .7rem; }
+  button:hover { border-color: var(--accent); }
+  a { color: var(--accent); text-underline-offset: 3px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  h1,h2,h3,p { margin: 0; }
+  p, a, code, small { overflow-wrap: anywhere; }
+  code, pre, .revision { font-family: var(--mono); }
+  .masthead {
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: 12px; padding-block: 2px 16px;
+  }
+  h1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem .8rem; font-size: clamp(1.38rem, 3.1vw, 2.2rem); line-height: 1.17; font-weight: 720; letter-spacing: -.04em; }
+  h1 small { font-size: .79rem; letter-spacing: .03em; font-weight: 500; color: var(--muted); }
+  h2 { font-size: 1.12rem; line-height: 1.3; letter-spacing: -.012em; }
+  h3 { font-size: .87rem; line-height: 1.3; }
+  .revision { margin-top: 6px; color: var(--muted); font-size: .72rem; }
+  .trace-link {
+    display: inline-flex; align-items: center; gap: .45rem;
+    padding: .42rem .65rem; min-height: 36px; border: 1px solid #365d71; border-radius: 6px;
+    background: #142535; color: var(--accent); text-decoration: none; font-size: .8rem;
+  }
+  .trace-link:hover { border-color: var(--accent); background: #1a3242; }
+  .trace-options { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .trace-options select { width: auto; max-width: min(100%, 19rem); }
+  .workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .board, .inspector, #trace-view {
+    border: 1px solid var(--line); background: var(--surface); border-radius: 10px; min-width: 0;
+  }
+  .board-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap; padding: 10px clamp(12px, 1.8vw, 20px); border-block-end: 1px solid var(--line);
+  }
+  .board-top h2 { font-size: .87rem; }
+  .canvas-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  #module-picker { width: auto; max-width: 15rem; min-height: 36px; font-size: .75rem; }
+  .view-modes, .zoom-controls { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: #0c1420; }
+  .view-modes button {
+    padding: .28rem .56rem; min-height: 30px; border: 1px solid transparent; border-radius: 4px;
+    background: transparent; color: var(--muted); font-size: .8rem; white-space: nowrap;
+  }
+  .view-modes button[aria-pressed="true"] { border-color: var(--line); background: var(--raised); color: var(--accent); font-weight: 650; }
+  .zoom-controls button { background: transparent; border-radius: 4px; border-color: transparent; min-width: 31px; min-height: 30px; padding: .12rem .3rem; }
+  .zoom-controls button:hover:enabled { background: var(--raised); border-color: var(--line); }
+  .zoom-controls button:disabled { color: #65788e; cursor: default; }
+  #zoom-reset { min-width: 51px; font-size: .73rem; }
+  .viewport { overflow: auto; max-height: min(68vh, 730px); background: #0d1621; scrollbar-color: #476076 #0d1621; }
+  .map {
+    position: relative; min-width: var(--canvas-min, 0px); min-height: 350px; padding: 22px clamp(14px, 2.2vw, 34px) 24px;
+    background-image: linear-gradient(#27394e47 1px, transparent 1px), linear-gradient(90deg, #27394e47 1px, transparent 1px);
+    background-size: 24px 24px;
+  }
+  #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: hidden; }
+  .wire { fill: none; stroke: var(--wire); stroke-width: 1.5; opacity: .76; }
+  .wire.crosscut { stroke: var(--wire-secondary); stroke-dasharray: 4 4; opacity: .85; }
+  .wire.dim { opacity: .16; }
+  .wire.active { stroke: var(--accent); stroke-width: 2.1; opacity: 1; }
+  .map[data-reach="up"] { --accent: #bca9ee; }
+  .map[data-reach="down"] { --accent: #8cdb9e; }
+  .wire-arrow { fill: var(--wire); }
+  .wire-arrow.active { fill: var(--accent); }
+  .columns {
+    position: relative; z-index: 2; display: grid; grid-template-columns: repeat(var(--lanes, 4), minmax(0,1fr));
+    gap: clamp(20px, 3.3vw, 56px); align-items: start;
+  }
+  .lane { min-width: 0; display: grid; gap: 11px; }
+  .lane h3 {
+    display: flex; align-items: center; gap: 7px; min-height: 30px; margin-block-end: 4px;
+    color: var(--category); border-block-end: 1px solid var(--category-line);
+    font-size: .83rem; font-weight: 720;
+  }
+  .lane h3::before { content: ""; flex: 0 0 7px; height: 7px; border-radius: 2px; background: var(--category); }
+  .lane.palette-0 { --category: #79dce9; --category-bg: #172e3c; --category-line: #2c5366; }
+  .lane.palette-1 { --category: #8cdb9e; --category-bg: #193131; --category-line: #335849; }
+  .lane.palette-2 { --category: #f2c27e; --category-bg: #312b29; --category-line: #67513c; }
+  .lane.palette-3 { --category: #bca9ee; --category-bg: #292940; --category-line: #504666; }
+  .node {
+    position: relative; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px 4px;
+    align-content: center; align-items: center; min-height: 59px; padding: .52rem .65rem; text-align: start;
+    border-radius: 6px; border-color: var(--category-line); background: var(--category-bg);
+    transition: background-color .16s, border-color .16s, opacity .16s;
+  }
+  .node strong { overflow-wrap: anywhere; font-size: .84rem; line-height: 1.25; font-weight: 650; }
+  .node small { grid-column: 1 / -1; color: var(--muted); font: .65rem/1.3 var(--mono); }
+  .node .arrow { color: var(--category); font-size: .95rem; line-height: 1; }
+  .node::before {
+    content: ""; position: absolute; inset-inline-start: -1px; inset-block: 10px; width: 2px;
+    border-radius: 0 2px 2px 0; background: var(--category);
+  }
+  .node:hover, .node[data-related] { border-color: var(--category); }
+  .node[data-dimmed] { opacity: .58; }
+  .node:hover, .node:focus-visible { opacity: 1; }
+  .node[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+  .node[aria-pressed="true"] .arrow { color: var(--accent); }
+  .board-footer { border-block-start: 1px solid var(--line); padding: 12px clamp(14px, 2vw, 26px); }
+  .board-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .76rem; color: var(--muted); }
+  .legend-line::before { content: ""; width: 20px; display: inline-block; border-top: 2px solid var(--wire); vertical-align: middle; margin-inline-end: 7px; }
+  .legend-line.dashed::before { border-top-style: dashed; border-color: var(--wire-secondary); }
+  .text-map { margin-top: 7px; color: var(--muted); font-size: .8rem; }
+  .text-map ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 3px 14px; padding-inline-start: 0; margin-block: 9px 1px; list-style: none; }
+  .text-map li { padding: 5px 7px; border-radius: 6px; background: #152131; }
+  .text-map button { min-height: 28px; padding: 2px 4px; border: 0; background: transparent; color: var(--accent); font-size: inherit; text-align: start; }
+  .inspector { padding: 17px; border-block-start: 3px solid #4b91a0; }
+  .inspect-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .inspect-header button { padding: .32rem .55rem; white-space: nowrap; font-size: .78rem; color: var(--muted); }
+  .inspect-intro { margin-top: 8px; color: var(--muted); font-size: .84rem; }
+  .scope { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 11px; }
+  .scope button { padding: .3rem .45rem; font-size: .74rem; }
+  .scope button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: #162a39; }
+  .scope p { flex: 1 0 100%; color: var(--muted); font-size: .73rem; }
+  .aux-link {
+    display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 8px 10px;
+    border: 1px solid #365d71; border-radius: 8px; background: #142535; font-weight: 620;
+    text-decoration: none; font-size: .83rem;
+  }
+  .chains { display: grid; gap: 9px; margin-top: 17px; }
+  .chains label { display: block; margin-block-end: 4px; font-size: .77rem; font-weight: 670; color: var(--muted); }
+  select { padding: .43rem .55rem; width: 100%; border-color: #3a5068; font-size: .87rem; }
+  .trail { margin: 0; padding: 0; list-style: none; display: grid; gap: 5px; }
+  .trail-row { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px; align-items: start; }
+  .trail-row button {
+    display: flex; align-items: baseline; gap: 8px; text-align: start; min-height: 38px; padding: .4rem .51rem;
+    background: #131f2e; border-color: #2a3b50; font-size: .81rem; overflow-wrap: anywhere;
+  }
+  .trail-row button span { color: var(--accent); font: .7rem var(--mono); }
+  .trail-row button strong { min-width: 0; font-weight: 590; }
+  .trail-row button[aria-expanded="true"] { border-color: #4b91a0; background: #192e3f; }
+  .trail-row a { padding: .49rem .1rem; font-size: .74rem; white-space: nowrap; }
+  .step-detail { grid-column: 1 / -1; margin: 0 0 5px 8px; padding: 6px 0 2px 10px; border-left: 2px solid #3b6175; }
+  .step-detail p { color: var(--muted); font-size: .82rem; }
+  .step-detail small code { color: #aadaf2; font-size: .7rem; }
+  pre { overflow: auto; margin: 6px 0 0; padding: 7px 0; background: #0b1420; color: #e1ebfd; border-radius: 8px; font-size: .73rem; tab-size: 2; }
+  pre span { display: block; min-width: max-content; white-space: pre; padding-inline: 8px; }
+  pre .target { color: #d4f2ff; background: #223b50; }
+  .neighbors { margin-top: 16px; padding-top: 12px; border-block-start: 1px solid var(--line); }
+  .neighbors ul { list-style: none; display: grid; gap: 7px; margin: 7px 0 0; padding: 0; }
+  .neighbors li { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 6px; align-items: baseline; font-size: .77rem; }
+  .neighbors button { text-align: start; padding: .3rem .45rem; color: var(--accent); }
+  .neighbors small { grid-column: 1/-1; color: var(--muted); }
+  .inventory { margin-top: 14px; border-block-start: 1px solid var(--line); padding-top: 10px; }
+  .inventory summary, .text-map summary { cursor: pointer; }
+  .inventory ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 5px 10px; padding-inline-start: 18px; font-size: .76rem; }
+  .inventory li span { display: block; color: var(--muted); }
+  #trace-view { margin-top: 16px; padding: 16px; }
+  #trace-view header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  #trace-view header a { margin-inline-end: 6px; }
+  #trace-view iframe { display: block; width: 100%; min-height: min(74vh, 930px); margin-top: 12px; border: 1px solid var(--line); border-radius: 9px; background: #0a111a; }
+  [hidden] { display: none !important; }
+  @media(min-width: 1161px) {
+    .workspace[data-expanded] { grid-template-columns: minmax(0, 1fr) minmax(330px, 375px); }
+    .workspace[data-expanded] .columns { gap: clamp(18px, 2.2vw, 35px); }
+    .inspector { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; scrollbar-gutter: stable; }
+  }
+  @media(max-width: 700px) {
+    .masthead { gap: 9px; padding-block-end: 13px; }
+    .columns { gap: 26px; }
+    .viewport { max-height: min(60vh, 520px); }
+    .canvas-controls { gap: 5px; }
+    .view-modes button, .zoom-controls button, #module-picker { min-height: 40px; }
+  }
+  @media(prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header class="masthead">
+    <div>
+      <h1><span id="project-name"></span><small>项目架构图</small></h1>
+      <p class="revision" id="revision"></p>
+    </div>
+    <a id="trace-shortcut" class="trace-link" href="#trace-view" hidden>接口执行图 <span aria-hidden="true">↓</span></a>
+  </header>
+  <aside id="template-note" class="inspector" role="status">
+    <h2>架构图尚未载入</h2>
+    <p class="inspect-intro">如果你打开的是 Skill 的 assets/architecture.html，请打开生成的架构图 index.html。</p>
+  </aside>
+  <div class="workspace" id="workspace" hidden>
+    <section class="board" aria-labelledby="overview-heading">
+      <div class="board-top">
+        <h2 id="overview-heading">模块关系</h2>
+        <div class="canvas-controls">
+          <select id="module-picker" aria-label="定位模块"><option value="">定位模块</option></select>
+          <div class="view-modes" role="group" aria-label="关系显示范围">
+            <button id="view-main" type="button" aria-pressed="true">主要关系</button>
+            <button id="view-all" type="button" aria-pressed="false">全部关系</button>
+          </div>
+          <div class="zoom-controls" role="group" aria-label="画布缩放">
+            <button id="zoom-out" type="button" aria-label="缩小画布">−</button>
+            <button id="zoom-reset" type="button" aria-label="重置画布缩放">100%</button>
+            <button id="zoom-in" type="button" aria-label="放大画布">+</button>
+          </div>
+        </div>
+      </div>
+      <div class="viewport" id="viewport" role="region" aria-label="模块关系画布，可滚动查看" tabindex="0">
+        <div id="map" class="map">
+          <svg id="wires" aria-hidden="true">
+            <defs>
+              <marker id="arrow-default" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 4 L0 8 Z" class="wire-arrow"/></marker>
+              <marker id="arrow-active" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 4 L0 8 Z" class="wire-arrow active"/></marker>
+            </defs>
+            <g id="wire-paths"></g>
+          </svg>
+          <div id="columns" class="columns"></div>
+        </div>
+      </div>
+      <div class="board-footer">
+        <div class="board-legend">
+          <span class="legend-line">请求、调用或数据依赖</span>
+          <span class="legend-line dashed">路由装配、后台或作用域关联</span>
+          <span>选中模块查看调用链与源码</span>
+        </div>
+        <details class="text-map" id="text-map">
+          <summary>查看关系清单</summary>
+          <ul id="relation-list"></ul>
+        </details>
+      </div>
+    </section>
+    <aside id="inspector" class="inspector" aria-label="模块详情" hidden></aside>
+  </div>
+  <section id="trace-view" hidden aria-labelledby="trace-heading">
+    <header>
+      <h2 id="trace-heading" tabindex="-1">接口执行图</h2>
+      <div class="trace-options">
+        <label for="trace-select" id="trace-label">切换接口</label>
+        <select id="trace-select"></select>
+        <a id="trace-external" target="_blank" rel="noopener">单独打开 ↗</a>
+        <button id="trace-close" type="button">收起</button>
+      </div>
+    </header>
+    <iframe id="trace-frame" title="接口执行图"></iframe>
+  </section>
+</main>
+<script>
+"use strict";
+const data = /* ARCHITECTURE_DATA */ null;
+const byId = new Map(data?.modules.map(module => [module.id, module]) ?? []);
+const traces = new Map(data?.traces.map(trace => [trace.id, trace]) ?? []);
+const el = id => document.getElementById(id);
+const nodeButtons = new Map();
+let showAll = false;
+let selection = null;
+let reach = null;
+const zoomLevels = [.65, .8, 1, 1.2, 1.45, 1.75, 2];
+const baseZoomIndex = zoomLevels.indexOf(1);
+let zoomIndex = baseZoomIndex;
+let chainIndex = 0;
+let stepIndex = 0;
+let lastTraceTrigger = null;
+
+function tag(name, text, className) {
+  const node = document.createElement(name);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(text, handler) {
+  const node = tag("button", text);
+  node.type = "button";
+  node.addEventListener("click", handler);
+  return node;
+}
+
+function link(text, href, label) {
+  const node = tag("a", text);
+  node.href = href;
+  if (label) node.setAttribute("aria-label", label);
+  return node;
+}
+
+function sectionHeading(text) {
+  return tag("h3", text);
+}
+
+function addLanes() {
+  const columns = el("columns");
+  columns.style.setProperty("--lanes", String(data.layers.length));
+  el("map").style.setProperty("--canvas-min", canvasMinimum() + "px");
+  const picker = el("module-picker");
+  for (const [index, layer] of data.layers.entries()) {
+    const lane = tag("section", undefined, "lane palette-" + index);
+    const title = sectionHeading(layer.title);
+    title.id = "lane-" + layer.id;
+    lane.setAttribute("aria-labelledby", title.id);
+    lane.append(title);
+    for (const module of data.modules.filter(item => item.layer === layer.id)) {
+      const control = button("", event => select(module.id, event.detail ? "pointer" : "keyboard"));
+      control.className = "node";
+      control.setAttribute("aria-controls", "inspector");
+      const indicator = tag("span", "↗", "arrow");
+      indicator.setAttribute("aria-hidden", "true");
+      control.append(tag("strong", module.title), indicator, tag("small", module.tech));
+      nodeButtons.set(module.id, control);
+      picker.add(new Option(module.title, module.id));
+      lane.append(control);
+    }
+    columns.append(lane);
+  }
+}
+
+function drawWires() {
+  const root = el("map").getBoundingClientRect();
+  if (!root.width) return;
+  const rects = new Map([...nodeButtons].map(([id, control]) => [id, control.getBoundingClientRect()]));
+  const scale = zoomLevels[zoomIndex];
+  const records = data.edges.map(edge => ({
+    ...edge,
+    a: rects.get(edge.start),
+    b: rects.get(edge.end),
+    active: reach ? reach.edges.has(edge) : selection === edge.start || selection === edge.end,
+  })).filter(edge => showAll || edge.active || edge.primary);
+  records.sort((a,b) => Number(a.active) - Number(b.active));
+  const paths = records.map((edge, index) => {
+    const {a,b} = edge;
+    const sameColumn = Math.abs(a.left - b.left) < 10;
+    const forwards = b.left > a.left;
+    const sx = (sameColumn || forwards ? a.right : a.left) - root.left;
+    const tx = (sameColumn || !forwards ? b.right : b.left) - root.left;
+    const sy = a.top + a.height * .5 - root.top;
+    const ty = b.top + b.height * .5 - root.top;
+    const gutter = Math.min(root.width - 5 * scale, sx + (10 + (index % 3) * 4) * scale);
+    const bend = Math.min(110 * scale, Math.max(14 * scale, Math.abs(tx - sx) * .46)) * (forwards ? 1 : -1);
+    const goingDown = a.top < b.top;
+    const shortVertical = sameColumn && Math.abs(sy - ty) < Math.max(a.height, b.height) + 28 * scale;
+    const centerX = a.left + (a.right - a.left) * .5 - root.left;
+    const startY = (goingDown ? a.top + a.height : a.top) - root.top;
+    const endY = (goingDown ? b.top - 3 * scale : b.top + b.height + 3 * scale) - root.top;
+    const targetX = tx + (sameColumn || !forwards ? 3 : -3) * scale;
+    const d = shortVertical
+      ? `M ${centerX} ${startY} L ${centerX} ${endY}`
+      : sameColumn
+        ? `M ${sx} ${sy} C ${gutter} ${sy}, ${gutter} ${ty}, ${targetX} ${ty}`
+        : `M ${sx} ${sy} C ${sx + bend} ${sy}, ${targetX - bend} ${ty}, ${targetX} ${ty}`;
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", ["wire", edge.kind === "structural" && "crosscut", edge.active ? "active" : selection && "dim"].filter(Boolean).join(" "));
+    path.setAttribute("marker-end", edge.active ? "url(#arrow-active)" : "url(#arrow-default)");
+    return path;
+  });
+  const wires = el("wire-paths");
+  wires.setAttribute("transform", `scale(${1 / scale})`);
+  wires.replaceChildren(...paths);
+}
+
+function canvasMinimum() {
+  return data.layers.length === 1 ? 0 : 174 * data.layers.length;
+}
+
+function resizeCanvas() {
+  const map = el("map");
+  map.style.width = zoomIndex === baseZoomIndex ? "" : Math.max(canvasMinimum(), el("viewport").clientWidth) + "px";
+  drawWires();
+}
+
+function setZoom(index) {
+  const viewport = el("viewport");
+  const previous = zoomLevels[zoomIndex];
+  const {scrollLeft, scrollTop} = viewport;
+  zoomIndex = Math.max(0, Math.min(zoomLevels.length - 1, index));
+  const scale = zoomLevels[zoomIndex];
+  el("map").style.zoom = String(scale);
+  resizeCanvas();
+  if (previous !== scale) {
+    const ratio = scale / previous;
+    viewport.scrollLeft = scrollLeft * ratio;
+    viewport.scrollTop = scrollTop * ratio;
+  }
+  el("zoom-out").disabled = zoomIndex === 0;
+  el("zoom-in").disabled = zoomIndex === zoomLevels.length - 1;
+  el("zoom-reset").textContent = Math.round(100 * scale) + "%";
+}
+
+function moduleRelations(module) {
+  const section = tag("section", undefined, "neighbors");
+  section.append(sectionHeading("相连模块"));
+  const list = tag("ul");
+  for (const row of data.edges) {
+    const outbound = row.start === module.id;
+    if (!outbound && row.end !== module.id) continue;
+    const other = byId.get(outbound ? row.end : row.start);
+    const item = tag("li");
+    item.append(button((outbound ? "→ " : "← ") + other.title + " · " + row.label, () => select(other.id, "neighbor")),
+      link("源码 ↗", row.source.href, "在 VS Code 打开 " + row.label + " 的源码"),
+      tag("small", row.text));
+    list.append(item);
+  }
+  section.append(list);
+  return section;
+}
+
+function traceReach(direction) {
+  const reverse = direction === "up";
+  const byOrigin = new Map();
+  for (const edge of data.edges) {
+    const origin = reverse ? edge.end : edge.start;
+    if (!byOrigin.has(origin)) byOrigin.set(origin, []);
+    byOrigin.get(origin).push(edge);
+  }
+  const nodes = new Set([selection]);
+  const edges = new Set();
+  const pending = [selection];
+  for (const id of pending) {
+    for (const edge of byOrigin.get(id) || []) {
+      edges.add(edge);
+      const next = reverse ? edge.start : edge.end;
+      if (!nodes.has(next)) {
+        nodes.add(next);
+        pending.push(next);
+      }
+    }
+  }
+  return {direction, nodes, edges};
+}
+
+function reachControls() {
+  const controls = tag("div", undefined, "scope");
+  controls.setAttribute("role", "group");
+  controls.setAttribute("aria-label", "追踪模块关系");
+  const status = tag("p");
+  status.setAttribute("aria-live", "polite");
+  const options = [
+    ["", "直接关系"],
+    ["up", "追踪上游"],
+    ["down", "追踪下游"],
+  ].map(([direction, name]) => {
+    const control = button(name, () => {
+      reach = direction ? traceReach(direction) : null;
+      updateControls();
+      paintSelection();
+    });
+    return {direction, control};
+  });
+
+  function updateControls() {
+    for (const {direction, control} of options) {
+      control.setAttribute("aria-pressed", String(direction === (reach?.direction ?? "")));
+    }
+    status.hidden = !reach;
+    status.textContent = reach ? `${reach.nodes.size - 1} 个可达模块 · ${reach.edges.size} 条已记录关系` : "";
+  }
+
+  controls.append(...options.map(({control}) => control), status);
+  updateControls();
+  return controls;
+}
+
+function renderTrail(panel, module, chainPicker) {
+  const chain = module.chains[chainIndex];
+  const list = tag("ol", undefined, "trail");
+  list.setAttribute("aria-label", chain.title + "调用链");
+  chain.steps.forEach((step, index) => {
+    const item = tag("li", undefined, "trail-row");
+    const active = index === stepIndex;
+    const toggle = button("", () => {
+      stepIndex = active ? -1 : index;
+      renderTrail(panel, module, chainPicker);
+      panel.querySelectorAll("li > button")[index].focus({preventScroll:true});
+    });
+    toggle.append(tag("span", String(index + 1).padStart(2,"0")), tag("strong", step.title));
+    toggle.setAttribute("aria-expanded", String(active));
+    if (active) toggle.setAttribute("aria-controls", "source-preview");
+    item.append(toggle, link("源码 ↗", step.href, "在 VS Code 打开 " + step.path + " 第 " + step.line + " 行"));
+    if (active) {
+      const preview = tag("div", undefined, "step-detail");
+      preview.id = "source-preview";
+      const location = tag("small");
+      const sourcePath = tag("code", step.path + ":" + step.line);
+      sourcePath.title = step.absolute;
+      location.append(sourcePath);
+      preview.append(tag("p", step.text), location);
+      if (step.excerpt) {
+        const excerpt = tag("pre");
+        excerpt.setAttribute("aria-label", "源码摘录");
+        for (const line of step.excerpt.split("\n")) {
+          excerpt.append(tag("span", line, line.startsWith(">") ? "target" : ""));
+        }
+        preview.append(excerpt);
+      }
+      item.append(preview);
+    }
+    list.append(item);
+  });
+  panel.replaceChildren(chainPicker, list);
+}
+
+function moduleInventory() {
+  const details = tag("details", undefined, "inventory");
+  details.append(tag("summary", data.inventory.title + "（" + data.inventory.items.length + "）"));
+  const list = tag("ul");
+  for (const item of data.inventory.items) {
+    const li = tag("li");
+    li.append(link(item.title, item.file.href, "在 VS Code 打开 " + item.title), tag("span", item.note));
+    list.append(li);
+  }
+  details.append(list);
+  return details;
+}
+
+function renderInspector() {
+  const root = el("inspector");
+  const module = byId.get(selection);
+  root.hidden = !module;
+  el("workspace").toggleAttribute("data-expanded", Boolean(module));
+  if (!module) {
+    root.replaceChildren();
+    return;
+  }
+  root.scrollTop = 0;
+  const header = tag("div", undefined, "inspect-header");
+  const title = tag("h2", module.title);
+  title.id = "module-heading";
+  title.tabIndex = -1;
+  header.append(title, button("返回总览", clearSelection));
+  root.replaceChildren(header, tag("p", module.about, "inspect-intro"), reachControls());
+  for (const trace of data.traces.filter(item => item.modules.includes(module.id))) {
+    const control = link(trace.title + " · 执行图 ↓", "#trace-view");
+    control.className = "aux-link";
+    control.addEventListener("click", event => {
+      event.preventDefault();
+      openTrace(trace.id, event.currentTarget);
+    });
+    root.append(control);
+  }
+  const panel = tag("section", undefined, "chains");
+  panel.setAttribute("aria-label", "入口与代表性调用链");
+  const selector = tag("select");
+  selector.id = "chain-select";
+  const label = tag("label", "入口与调用链");
+  label.htmlFor = selector.id;
+  module.chains.forEach((chain, index) => selector.add(new Option(chain.title, String(index))));
+  selector.value = String(chainIndex);
+  const picker = tag("div");
+  picker.append(label, selector);
+  selector.addEventListener("change", () => {
+    chainIndex = Number(selector.value);
+    stepIndex = 0;
+    renderTrail(panel, module, picker);
+    selector.focus({preventScroll:true});
+  });
+  renderTrail(panel, module, picker);
+  root.append(panel, moduleRelations(module));
+  if (module.id === data.inventory?.module) root.append(moduleInventory());
+}
+
+function paintSelection() {
+  const related = reach?.nodes ?? new Set(data.edges.flatMap(edge =>
+    edge.start === selection ? [edge.end] : edge.end === selection ? [edge.start] : []
+  ));
+  el("map").setAttribute("data-reach", reach?.direction ?? "");
+  for (const [id, control] of nodeButtons) {
+    control.setAttribute("aria-pressed", String(id === selection));
+    control.toggleAttribute("data-related", id !== selection && related.has(id));
+    control.toggleAttribute("data-dimmed", Boolean(selection) && id !== selection && !related.has(id));
+  }
+  drawWires();
+}
+
+function drawSelection() {
+  el("module-picker").value = selection ?? "";
+  renderInspector();
+  paintSelection();
+}
+
+function revealOnCanvas(id) {
+  const viewport = el("viewport");
+  const frame = viewport.getBoundingClientRect();
+  const target = nodeButtons.get(id).getBoundingClientRect();
+  const right = frame.left + viewport.clientWidth;
+  const bottom = frame.top + viewport.clientHeight;
+  if (target.left < frame.left) viewport.scrollLeft += target.left - frame.left;
+  else if (target.right > right) viewport.scrollLeft += target.right - right;
+  if (target.top < frame.top) viewport.scrollTop += target.top - frame.top;
+  else if (target.bottom > bottom) viewport.scrollTop += target.bottom - bottom;
+}
+
+function select(id, origin) {
+  selection = id;
+  reach = null;
+  chainIndex = 0;
+  stepIndex = 0;
+  drawSelection();
+  revealOnCanvas(id);
+  if (origin !== "pointer" || matchMedia("(max-width: 1160px)").matches) {
+    el("module-heading").focus({preventScroll:true});
+    el("inspector").scrollIntoView({block:"nearest"});
+  }
+}
+
+function clearSelection() {
+  const previous = nodeButtons.get(selection);
+  selection = null;
+  reach = null;
+  drawSelection();
+  previous?.focus({preventScroll:true});
+  el("map").scrollIntoView({block:"nearest"});
+}
+
+function showTrace(id) {
+  const trace = traces.get(id);
+  el("trace-select").value = id;
+  el("trace-heading").textContent = trace.title;
+  el("trace-external").href = trace.url;
+  const frame = el("trace-frame");
+  frame.title = trace.title + " · 接口执行图";
+  if (frame.getAttribute("src") !== trace.url) frame.setAttribute("src", trace.url);
+}
+
+function openTrace(id, trigger) {
+  lastTraceTrigger = trigger;
+  el("trace-view").hidden = false;
+  showTrace(id);
+  el("trace-heading").focus({preventScroll:true});
+  el("trace-view").scrollIntoView({block:"start"});
+}
+
+function setRelationView(all) {
+  showAll = all;
+  el("view-main").setAttribute("aria-pressed", String(!all));
+  el("view-all").setAttribute("aria-pressed", String(all));
+  drawWires();
+}
+
+function initialize() {
+  el("view-main").addEventListener("click", () => setRelationView(false));
+  el("view-all").addEventListener("click", () => setRelationView(true));
+  el("zoom-out").addEventListener("click", () => setZoom(zoomIndex - 1));
+  el("zoom-in").addEventListener("click", () => setZoom(zoomIndex + 1));
+  el("zoom-reset").addEventListener("click", () => setZoom(baseZoomIndex));
+  el("module-picker").addEventListener("change", event => {
+    const id = event.currentTarget.value;
+    if (!id) {
+      clearSelection();
+      event.currentTarget.focus({preventScroll:true});
+      return;
+    }
+    select(id, "picker");
+  });
+  document.title = data.project + " · 项目架构图";
+  el("project-name").textContent = data.project;
+  el("revision").textContent = data.revision;
+  const traceSelector = el("trace-select");
+  for (const trace of traces.values()) traceSelector.add(new Option(trace.title, trace.id));
+  traceSelector.hidden = traces.size < 2;
+  el("trace-label").hidden = traceSelector.hidden;
+  traceSelector.addEventListener("change", () => showTrace(traceSelector.value));
+  const traceShortcut = el("trace-shortcut");
+  traceShortcut.hidden = traces.size === 0;
+  traceShortcut.addEventListener("click", event => {
+    event.preventDefault();
+    openTrace(traceSelector.value || data.traces[0].id, traceShortcut);
+  });
+  el("trace-close").addEventListener("click", () => {
+    el("trace-view").hidden = true;
+    if (lastTraceTrigger?.isConnected) lastTraceTrigger.focus();
+    else traceShortcut.focus();
+  });
+  for (const row of data.edges) {
+    const start = byId.get(row.start);
+    const end = byId.get(row.end);
+    const item = tag("li");
+    item.append(button(start.title, () => select(start.id, "relation")),
+      tag("span", " → "), button(end.title, () => select(end.id, "relation")), tag("span", " · " + row.label));
+    el("relation-list").append(item);
+  }
+  addLanes();
+  el("template-note").hidden = true;
+  el("workspace").hidden = false;
+  drawSelection();
+  const resize = new ResizeObserver(resizeCanvas);
+  resize.observe(el("map"));
+  resize.observe(el("viewport"));
+}
+
+if (data) initialize();
+</script>
+</body>
+</html>

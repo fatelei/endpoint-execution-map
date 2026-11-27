@@ -1,0 +1,7 @@
+{
+  "name": "live-code-map",
+  "version": "0.4.3",
+  "description": "See coding-agent activity, saved diffs, and source-linked call paths in a local viewer.",
+  "skills": "./skills/",
+  "hooks": "./hooks/codex.json"
+}

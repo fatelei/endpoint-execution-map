@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>接口执行图</title>
+<style>
+  :root { color-scheme: light dark; --ink: light-dark(#153734,#dbefe9); --paper: light-dark(#f3f8f5,#10211f); --panel: light-dark(#fff,#162b28); --hair: light-dark(#bcccbe,#395750); --accent: light-dark(#14654f,#96e2be); --muted: light-dark(#45635a,#adc8be); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui,sans-serif; }
+  main { max-width: 90rem; margin: auto; padding: clamp(1rem,4vw,3rem); }
+  h1,h2,h3,p { margin: 0; overflow-wrap: anywhere; }
+  h1 { font: 600 clamp(1.5rem,4vw,3rem)/1.15 ui-monospace,monospace; }
+  h2 { font-size: 1rem; } h3 { font-size: 1.15rem; }
+  header { border-block-start: 3px solid var(--accent); padding-block: 1rem 1.5rem; }
+  button,input,select { color: inherit; font: inherit; background: var(--panel); border: 1px solid var(--hair); border-radius: .35rem; padding: .35rem .65rem; max-width: 100%; min-width: 0; }
+  button:not(:disabled) { cursor: pointer; }
+  button:disabled { opacity: .5; }
+  button[aria-current] { border-color: var(--accent); color: var(--accent); font-weight: 650; }
+  a { color: var(--accent); }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-block: .45rem; }
+  .muted, small { color: var(--muted); }
+  .layout { display: grid; grid-template-columns: minmax(14rem,1fr) minmax(0,2.25fr); gap: clamp(1rem,4vw,3rem); margin-block-start: 1.5rem; }
+  .sidebar,.center { min-width: 0; }
+  .sidebar { border-inline-end: 1px solid var(--hair); padding-inline-end: 1rem; }
+  .node-list { display: grid; gap: .35rem; margin-block-start: .6rem; }
+  .node-list button, .edge button { text-align: start; overflow-wrap: anywhere; }
+  .node-list small { display: block; }
+  .focus { border-inline-start: 3px solid var(--accent); background: var(--panel); padding: 1rem; margin-block: 1rem; }
+  .sources { padding-inline-start: 1.25rem; }
+  .sources li + li { margin-block-start: .6rem; }
+  code { overflow-wrap: anywhere; }
+  pre { overflow: auto; border-block-start: 1px solid var(--hair); padding-block: .5rem; font-size: .85rem; }
+  .edges { display: grid; gap: .55rem; }
+  .edge { border-inline-start: 1px solid var(--hair); padding-inline-start: .8rem; }
+  .edge[data-selected] { border-inline-start: 3px solid var(--accent); }
+  .edge small { display: block; overflow-wrap: anywhere; }
+  #trail-status { overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (max-width: 46rem) { .layout { grid-template-columns: minmax(0,1fr); } .sidebar { border-inline-end: 0; padding: 0; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <p id="revision" class="muted"></p>
+  </header>
+  <section aria-label="场景走查">
+    <div class="controls">
+      <button id="entry" type="button">回到入口</button>
+      <label for="scenario">场景</label>
+      <select id="scenario"><option value="">自由浏览</option></select>
+      <button id="prev" type="button" disabled>上一步</button>
+      <button id="next" type="button" disabled>下一步</button>
+    </div>
+    <p id="trail-status" class="muted" aria-live="polite"></p>
+    <p id="error" role="alert" hidden></p>
+  </section>
+  <div class="layout">
+    <aside class="sidebar" aria-label="浏览步骤">
+      <div class="controls">
+        <label for="module">模块</label><select id="module"></select>
+      </div>
+      <div class="controls">
+        <label for="search">搜索</label>
+        <input id="search" type="search" placeholder="节点、模块、文件">
+      </div>
+      <div class="controls" id="paging">
+        <button id="page-prev" type="button">上一页</button>
+        <span id="page-status"></span>
+        <button id="page-next" type="button">下一页</button>
+      </div>
+      <p id="search-status" class="muted" aria-live="polite" hidden></p>
+      <div id="nodes" class="node-list"></div>
+    </aside>
+    <section class="center" aria-label="当前节点的调用关系">
+      <div id="incoming" class="edges"></div>
+      <article id="focus" class="focus" aria-labelledby="node-heading" aria-busy="true"></article>
+      <div id="outgoing" class="edges"></div>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const manifest = /*__MANIFEST__*/;
+const el = id => document.getElementById(id);
+const tiers = {observed: "运行已观测", static: "源码可确认", unconfirmed: "待验证"};
+const pending = new Map();
+const cache = new Map();
+const groups = new Map(manifest.groups.map(group => [group.label, group.pages]));
+let current = manifest.entry;
+let moduleName = current.module;
+let pageIndex = 0;
+let step = 0;
+let focusRequest = 0;
+let listRequest = 0;
+
+window.registerTraceChunk = (name, data) => {
+  pending.get(name)?.resolve(data);
+};
+
+function loadChunk(name) {
+  if (cache.has(name)) {
+    const promise = cache.get(name);
+    cache.delete(name);
+    cache.set(name, promise);
+    return promise;
+  }
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    pending.set(name, {resolve});
+    script.src = name + ".js";
+    script.onload = () => { script.remove(); reject(new Error("数据块未注册：" + name)); };
+    script.onerror = () => { script.remove(); reject(new Error("无法加载数据块：" + name)); };
+    document.head.append(script);
+  }).finally(() => pending.delete(name));
+  cache.set(name, promise);
+  promise.catch(() => {
+    if (cache.get(name) === promise) cache.delete(name);
+  });
+  for (const key of cache.keys()) {
+    if (cache.size <= 12) break;
+    if (key !== "search" && !pending.has(key)) cache.delete(key);
+  }
+  return promise;
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function button(label, action) {
+  const node = element("button", label);
+  node.type = "button";
+  node.addEventListener("click", action);
+  return node;
+}
+
+function showError(error) {
+  el("error").textContent = error.message;
+  el("error").hidden = false;
+}
+
+function openTarget(target) {
+  el("scenario").value = "";
+  updateScenario(target, true);
+}
+
+function renderEdges(id, heading, edges, selected) {
+  const root = el(id);
+  root.replaceChildren(element("h2", heading));
+  if (!edges.length) {
+    root.append(element("small", "当前图中没有已记录的连接"));
+    return;
+  }
+  const selectedIndex = edges.findIndex(edge => edge.id === selected);
+  let offset = selectedIndex < 0 ? 0 : Math.floor(selectedIndex / 20) * 20;
+  function drawPage() {
+    root.replaceChildren(element("h2", heading + " · " + edges.length));
+    for (const edge of edges.slice(offset, offset + 20)) {
+      const block = element("div");
+      block.className = "edge";
+      const isSelected = edge.id === selected;
+      if (isSelected) block.dataset.selected = "";
+      block.append(
+        button(edge.target.label, () => openTarget(edge.target)),
+        element("small", [isSelected && "当前场景", edge.target.module, edge.label, tiers[edge.evidence], edge.basis].filter(Boolean).join(" · "))
+      );
+      root.append(block);
+    }
+    if (edges.length > 20) {
+      const controls = element("div");
+      controls.className = "controls";
+      const previous = button("上一组连接", () => { offset -= 20; drawPage(); root.querySelector("button").focus(); });
+      const next = button("下一组连接", () => { offset += 20; drawPage(); root.querySelector("button").focus(); });
+      previous.disabled = offset === 0;
+      next.disabled = offset + 20 >= edges.length;
+      controls.append(previous, element("span", (offset + 1) + "–" + Math.min(offset + 20, edges.length)), next);
+      root.append(controls);
+    }
+  }
+  drawPage();
+}
+
+function renderFocus(node, transitions) {
+  const heading = element("h3", node.label);
+  heading.id = "node-heading";
+  heading.tabIndex = -1;
+  el("focus").replaceChildren(element("small", node.module), heading, element("p", node.summary));
+  if (node.sources.length) {
+    const sources = element("ul");
+    sources.className = "sources";
+    for (const source of node.sources) {
+      const item = element("li");
+      const link = element("a", source.label + " · 在 VS Code 打开");
+      link.href = source.url;
+      item.append(link, element("br"), element("code", source.location));
+      if (source.excerpt) {
+        const details = element("details");
+        details.append(element("summary", "生成时的源码摘录"), element("pre", source.excerpt));
+        item.append(details);
+      }
+      sources.append(item);
+    }
+    el("focus").append(sources);
+  }
+  renderEdges("incoming", "上游 ↓", node.incoming, transitions.incoming);
+  renderEdges("outgoing", "↓ 下游", node.outgoing, transitions.outgoing);
+}
+
+async function refreshList() {
+  const request = ++listRequest;
+  const query = el("search").value.trim().toLowerCase();
+  const pages = groups.get(moduleName);
+  el("module").value = moduleName;
+  el("paging").hidden = Boolean(query);
+  el("paging").style.display = query ? "none" : "";
+  el("search-status").hidden = !query;
+  el("page-status").textContent = (pageIndex + 1) + " / " + pages.length;
+  el("page-prev").disabled = pageIndex === 0;
+  el("page-next").disabled = pageIndex === pages.length - 1;
+  el("nodes").setAttribute("aria-busy", "true");
+  try {
+    const rows = await loadChunk(query ? "search" : pages[pageIndex]);
+    if (request !== listRequest) return;
+    const matches = query ? rows.filter(node =>
+      [node.id, node.label, node.module, node.terms].join(" ").toLowerCase().includes(query)
+    ) : rows;
+    if (query) el("search-status").textContent = matches.length > 40 ? "前 40 项 · 共 " + matches.length + " 项" : "共 " + matches.length + " 项";
+    el("nodes").replaceChildren(...matches.slice(0, 40).map(node => {
+      const item = button(node.label, () => openTarget(node));
+      if (query) item.append(element("small", node.module));
+      if (node.id === current.id) item.setAttribute("aria-current", "true");
+      return item;
+    }));
+  } catch (error) {
+    if (request === listRequest) {
+      el("nodes").replaceChildren();
+      showError(error);
+    }
+  } finally {
+    if (request === listRequest) el("nodes").setAttribute("aria-busy", "false");
+  }
+}
+
+async function selectNode(target, moveFocus = false, transitions = {}) {
+  const request = ++focusRequest;
+  current = target;
+  moduleName = target.module;
+  pageIndex = groups.get(moduleName).indexOf(target.page);
+  el("error").hidden = true;
+  el("focus").setAttribute("aria-busy", "true");
+  refreshList();
+  try {
+    const page = await loadChunk(target.page);
+    if (request === focusRequest) {
+      renderFocus(page.find(node => node.id === target.id), transitions);
+      if (moveFocus) el("node-heading").focus();
+    }
+  } catch (error) {
+    if (request === focusRequest) {
+      el("focus").replaceChildren();
+      el("incoming").replaceChildren();
+      el("outgoing").replaceChildren();
+      showError(error);
+    }
+  } finally {
+    if (request === focusRequest) el("focus").setAttribute("aria-busy", "false");
+  }
+}
+
+function updateScenario(freeTarget = current, moveFocus = false) {
+  const selected = el("scenario").value;
+  const scenario = selected === "" ? null : manifest.scenarios[Number(selected)];
+  el("prev").disabled = !scenario || step === 0;
+  el("next").disabled = !scenario || step === scenario.steps.length - 1;
+  el("trail-status").textContent = scenario
+    ? ["第 " + (step + 1) + " / " + scenario.steps.length + " 步", tiers[scenario.evidence], scenario.basis].filter(Boolean).join(" · ")
+    : "";
+  if (scenario) {
+    selectNode(scenario.steps[step], false, {
+      incoming: scenario.transitions[step - 1],
+      outgoing: scenario.transitions[step],
+    });
+  } else {
+    selectNode(freeTarget, moveFocus);
+  }
+}
+
+document.title = manifest.title + " · 接口执行图";
+el("title").textContent = manifest.title;
+el("revision").textContent = manifest.revision;
+for (const name of groups.keys()) el("module").append(new Option(name, name));
+manifest.scenarios.forEach((scenario, index) => el("scenario").append(new Option(scenario.label, index)));
+el("entry").addEventListener("click", () => openTarget(manifest.entry));
+el("scenario").addEventListener("change", () => { step = 0; updateScenario(); });
+el("prev").addEventListener("click", () => { step -= 1; updateScenario(); });
+el("next").addEventListener("click", () => { step += 1; updateScenario(); });
+el("module").addEventListener("change", () => {
+  moduleName = el("module").value;
+  pageIndex = 0;
+  el("search").value = "";
+  refreshList();
+});
+el("search").addEventListener("input", refreshList);
+el("page-prev").addEventListener("click", () => { pageIndex -= 1; refreshList(); });
+el("page-next").addEventListener("click", () => { pageIndex += 1; refreshList(); });
+selectNode(manifest.entry);
+</script>
+</body>
+</html>

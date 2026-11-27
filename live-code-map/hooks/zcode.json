@@ -1,0 +1,87 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "python3",
+            "args": [
+              "-B",
+              "${ZCODE_PLUGIN_ROOT}/hooks/capture.py",
+              "zcode"
+            ],
+            "timeoutMs": 2000
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "python3",
+            "args": [
+              "-B",
+              "${ZCODE_PLUGIN_ROOT}/hooks/capture.py",
+              "zcode"
+            ],
+            "timeoutMs": 2000
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|ApplyPatch|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "python3",
+            "args": [
+              "-B",
+              "${ZCODE_PLUGIN_ROOT}/hooks/capture.py",
+              "zcode"
+            ],
+            "timeoutMs": 2000
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|ApplyPatch|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "python3",
+            "args": [
+              "-B",
+              "${ZCODE_PLUGIN_ROOT}/hooks/capture.py",
+              "zcode"
+            ],
+            "timeoutMs": 2000
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Read|Write|Edit|MultiEdit|ApplyPatch|Bash|mcp__.*",
+        "hooks": [
+          {
+            "type": "process",
+            "command": "python3",
+            "args": [
+              "-B",
+              "${ZCODE_PLUGIN_ROOT}/hooks/capture.py",
+              "zcode"
+            ],
+            "timeoutMs": 2000
+          }
+        ]
+      }
+    ]
+  }
+}

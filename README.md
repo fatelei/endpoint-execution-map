@@ -17,3 +17,7 @@ Ask your agent:
 The renderers use Python 3.9 or later and produce local HTML. Open the generated `index.html` with its companion files. Source links target desktop VS Code, and the node details show file paths and line numbers.
 
 See [the skill workflow](SKILL.md), [the overview input format](references/architecture-input.md), and [the execution graph input format](references/graph-input.md).
+
+## Live Code Map plugin
+
+[Live Code Map](live-code-map/README.md) is the companion plugin for following agent activity and file diffs as they happen. It supports Codex, Claude Code, ZCode, and OpenCode. The plugin guide covers installation, hook trust, and per-project automatic opening.

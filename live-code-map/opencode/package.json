@@ -1,0 +1,8 @@
+{
+  "name": "live-code-map-opencode",
+  "version": "0.4.3",
+  "type": "module",
+  "main": "./plugin.mjs",
+  "exports": "./plugin.mjs",
+  "private": true
+}
