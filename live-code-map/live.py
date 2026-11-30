@@ -6,6 +6,7 @@ from collections import Counter, deque
 from contextlib import nullcontext
 from difflib import unified_diff
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -18,19 +19,27 @@ import time
 import tokenize
 from urllib.parse import parse_qs, urlsplit
 
-from hooks.capture import PROVIDERS, auto_open_enabled, desktop_connection, set_auto_open
-from history import MAX_CHANGES, MAX_SNAPSHOT, load_history, save_history, write_json
+from hooks.capture import PROMPT_LIMIT, PROVIDERS, auto_open_enabled, desktop_connection, set_auto_open
+from history import MAX_CHANGES, MAX_FILE_SIZE, MAX_SNAPSHOT, load_history, project_path, save_history, write_json
+from execution_map import ExecutionMap
+from impact import CallIndex, module_aliases, touched_symbols, turn_impact
+from turns import MAX_TURNS, TurnLog, event_timestamp, utc_now
 
 SKIP = {".git", ".venv", ".agents", ".codex", "venv", "__pycache__", "node_modules", "build", "dist"}
 DEFINITION = (ast.FunctionDef, ast.AsyncFunctionDef)
-MAX_FILE_SIZE = 768_000
 SNAPSHOT_LIMIT = MAX_SNAPSHOT
 BASELINE_BUDGET = 24_000_000
 TEXT_SUFFIXES = {".py", ".pyi", ".js", ".jsx", ".ts", ".tsx", ".go", ".rs", ".java", ".kt",
                  ".rb", ".php", ".c", ".h", ".cpp", ".hpp", ".swift", ".vue", ".svelte", ".sql",
                  ".css", ".html", ".md"}
-HOOK_KINDS = {"session.started", "session.ended", "session.idle", "turn.completed", "subagent.started",
+HOOK_KINDS = {"session.started", "session.ended", "session.idle", "turn.started", "turn.completed",
+              "turn.failed", "turn.interrupted", "subagent.started",
               "subagent.ended", "file_change", "file_read", "command_execution", "mcp_tool_call"}
+TURN_END = {"turn.completed", "turn.failed", "turn.interrupted", "session.idle", "session.ended"}
+
+
+def valid_hash(value, length):
+    return isinstance(value, str) and len(value) == length and all(c in "0123456789abcdef" for c in value)
 
 
 def body_nodes(body):
@@ -171,6 +180,8 @@ def parse_text(path, code):
                 calls = [(name_of(child.func), child.lineno) for child in call_nodes]
                 symbols[qualified] = {
                     "name": qualified, "line": node.lineno, "class": class_name, "calls": calls,
+                    "start": min((item.lineno for item in node.decorator_list), default=node.lineno),
+                    "end": node.end_lineno,
                     "imports": imports | import_names(children, path), "body": node.body,
                 }
                 collect(node.body, qualified + ".", class_name)
@@ -180,7 +191,7 @@ def parse_text(path, code):
 
 
 class Workspace:
-    def __init__(self, root, events=None, history=None):
+    def __init__(self, root, events=None, history=None, execution_map=None):
         self.root = root.resolve(strict=True)
         if not self.root.is_dir():
             raise ValueError("Project must be a directory")
@@ -195,6 +206,13 @@ class Workspace:
         self.baseline = {}
         self.baseline_size = 0
         self.changes = {}
+        self.change_versions = {}
+        self.turn_baselines = {}
+        self.turn_changes = {}
+        self.turns = TurnLog()
+        self.exec_session = ""
+        self.call_index = CallIndex(self, module_name)
+        self.execution_map = ExecutionMap(self.root, execution_map)
         self.activity = deque(maxlen=48)
         self.design = None
         self.sequence = 0
@@ -202,16 +220,27 @@ class Workspace:
         self.last_scan = 0.0
         self.offset = 0
         self.log_identity = None
+        self.replay_until = 0
+        if self.events is not None:
+            try:
+                stats = self.events.stat()
+                self.log_identity = (stats.st_dev, stats.st_ino)
+                self.replay_until = stats.st_size
+            except OSError:
+                pass
         self.scan()
         if self.history:
             load_history(self.history, self)
 
-    def event(self, source, kind, path="", state="", provider="", session="", at=""):
+    def event(self, source, kind, path="", state="", provider="", session="", at="", timestamp=""):
         self.sequence += 1
-        self.activity.appendleft({
+        event = {
             "id": self.sequence, "source": source, "kind": kind, "path": path, "state": state,
             "provider": provider, "session": session, "time": at or time.strftime("%H:%M:%S"),
-        })
+            "timestamp": timestamp or utc_now(),
+        }
+        self.activity.appendleft(event)
+        return event
 
     def scan(self):
         wanted = {}
@@ -234,7 +263,7 @@ class Workspace:
                 wanted[path] = (info.st_mtime_ns, info.st_size, info.st_ino)
                 if path.endswith(".py"):
                     mod = module_name(path)
-                    for key in {mod, mod.removeprefix("src.")}:
+                    for key in module_aliases(mod):
                         modules.setdefault(key, []).append(path)
         changed = {path for path in wanted if self.files.get(path) != wanted[path]}
         removed = self.files.keys() - wanted.keys()
@@ -242,13 +271,16 @@ class Workspace:
         previous_files = self.files
         self.files = wanted
         self.modules = modules
-        for path in sorted(removed):
-            self.dependency_sources.pop(path, None)
+        previous_snapshots = {}
+        for path in changed | removed:
             before = self.baseline.pop(path, None)
             if before is not None:
+                previous_snapshots[path] = before
                 self.baseline_size -= len(before)
+        for path in sorted(removed):
+            self.dependency_sources.pop(path, None)
             if initialized:
-                self.remember_change(path, before, b"")
+                self.record_save(path, previous_files[path], previous_snapshots.get(path), b"")
         if initialized and (changed or removed):
             self.revision += 1
             for path in sorted(changed):
@@ -258,33 +290,109 @@ class Workspace:
                 self.cache.pop(path, None)
                 self.failures.pop(path, None)
         for path in sorted(changed):
-            before = self.baseline.pop(path, None)
-            if before is not None:
-                self.baseline_size -= len(before)
             needed = wanted[path][1]
             if initialized and needed <= min(SNAPSHOT_LIMIT, BASELINE_BUDGET):
                 while self.baseline_size + needed > BASELINE_BUDGET:
                     oldest_path = next(iter(self.baseline))
                     self.baseline_size -= len(self.baseline.pop(oldest_path))
             capacity = min(SNAPSHOT_LIMIT, BASELINE_BUDGET - self.baseline_size)
-            if needed <= capacity:
-                try:
-                    with self.safe_path(path).open("rb") as stream:
-                        content = stream.read(capacity + 1)
-                    if len(content) <= capacity and b"\x00" not in content:
-                        self.baseline[path] = content
-                        self.baseline_size += len(content)
-                except (OSError, ValueError):
-                    pass
+            content = self.read_snapshot(path) if initialized or needed <= capacity else None
+            if content is not None and len(content) <= capacity:
+                self.baseline[path] = content
+                self.baseline_size += len(content)
             if initialized:
-                previous = before if path in previous_files else b""
-                self.remember_change(path, previous, self.baseline.get(path))
+                self.record_save(path, previous_files.get(path), previous_snapshots.get(path), content)
+        self.call_index.update(changed | removed)
         self.last_scan = time.monotonic()
         if self.history and initialized and (changed or removed):
+            self.persist_history()
+
+    def persist_history(self):
+        if self.history:
             try:
                 save_history(self.history, self)
             except OSError as error:
                 print(f"Cannot save history: {error}", file=sys.stderr)
+
+    def read_snapshot(self, path):
+        try:
+            with self.safe_path(path).open("rb") as stream:
+                content = stream.read(MAX_FILE_SIZE + 1)
+        except (OSError, ValueError):
+            return None
+        if len(content) <= MAX_FILE_SIZE and b"\x00" not in content:
+            return content
+        return None
+
+    def git_snapshot(self, path):
+        def git(*args):
+            return subprocess.run(["git", "-C", self.root, *args], check=True,
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                  stderr=subprocess.DEVNULL, timeout=2).stdout
+
+        try:
+            # The ./ prefix makes the lookup relative to a viewer rooted in a subdirectory.
+            blob = git("rev-parse", "--verify", f"HEAD:./{path}").strip().decode("ascii")
+            if int(git("cat-file", "-s", blob)) > MAX_FILE_SIZE:
+                return None
+            content = git("cat-file", "blob", blob)
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return None
+        return content if b"\x00" not in content else None
+
+    def previous_snapshot(self, path, version, cached):
+        if version is None:
+            return b""
+        if cached is not None:
+            return cached
+        if path in self.change_versions and self.change_versions[path] == version:
+            _, content = self.changes[path]
+            if content is not None:
+                return content
+        return self.git_snapshot(path)
+
+    def record_save(self, path, version, before, after):
+        previous = self.previous_snapshot(path, version, before)
+        self.remember_change(path, previous, after)
+        self.change_versions[path] = self.files.get(path)
+        owner, original = self.turn_baselines.get(path, (None, previous))
+        if owner is None and len(self.turns.active) == 1:
+            candidate, turn = next(iter(self.turns.active.items()))
+            if turn["capture"]:
+                owner = candidate
+        if owner in self.turns.active:
+            turn = self.turns.active[owner]
+            original = turn["pairs"].get(path, (original, None))[0]
+            self.remember_change(path, original, after, scope="turn")
+            old = self.call_index.symbols.get(path, {})
+            current = self.snapshot_symbols(path, after) if old else {}
+            removed = old.keys() - current.keys() if after is not None else set()
+            prior = turn["prior"]
+            for name in sorted(removed)[:32]:
+                key = (path, name)
+                if key not in prior and len(prior) < 32:
+                    prior[key] = self.call_index.upstream([key])
+            self.turns.update(turn, path, (original, after))
+        else:
+            self.turn_changes.pop(path, None)
+
+    def index_symbols(self, path):
+        try:
+            _, symbols = parse(path, self.safe_path(path))
+        except (OSError, SyntaxError, UnicodeError, ValueError, RecursionError):
+            return {}
+        for item in symbols.values():
+            del item["body"]
+        return symbols
+
+    @staticmethod
+    def snapshot_symbols(path, content):
+        if content and path.endswith(".py"):
+            try:
+                return parse_text(path, content.decode())[1]
+            except (SyntaxError, UnicodeError, ValueError, RecursionError):
+                pass
+        return {}
 
     def architecture(self):
         if self.dependency_index and self.dependency_index[0] == self.revision:
@@ -344,16 +452,24 @@ class Workspace:
                 "changed": [path for path in groups[name] if path in self.changes],
                 "edges": [edge for edge in graph["edges"] if name in (edge["source"], edge["target"])]}
 
-    def remember_change(self, path, before, after):
-        self.changes.pop(path, None)
-        self.changes[path] = (before, after)
-        if len(self.changes) > MAX_CHANGES:
-            del self.changes[next(iter(self.changes))]
+    def remember_change(self, path, before, after, scope="save"):
+        changes = self.turn_changes if scope == "turn" else self.changes
+        changes.pop(path, None)
+        changes[path] = (before, after)
+        if len(changes) > MAX_CHANGES:
+            oldest = next(iter(changes))
+            del changes[oldest]
+            if scope == "save":
+                self.change_versions.pop(oldest, None)
 
-    def change(self, path):
-        if path not in self.changes:
+    def change(self, path, scope="save"):
+        changes = self.turn_changes if scope == "turn" else self.changes
+        if path not in changes:
             return None
-        before, after = self.changes[path]
+        return self.comparison(*changes[path])
+
+    @staticmethod
+    def comparison(before, after):
         if before is None or after is None:
             return {"issue": "missingSnapshots", "lines": [], "truncated": False}
         try:
@@ -392,7 +508,7 @@ class Workspace:
                 return lines, symbols, ""
         return (*(cached[1:] if cached else ([], {})), self.failures[path][1])
 
-    def resolve(self, path, symbol, expression, local):
+    def resolve(self, path, symbol, expression, local, lookup=None):
         parts = expression.split(".")
         if parts[0] in {"self", "cls"} and len(parts) == 2 and symbol["class"]:
             candidate = symbol["class"] + "." + parts[1]
@@ -415,13 +531,20 @@ class Workspace:
             if len(paths) != 1:
                 continue
             candidate = ".".join(qualified[index:])
-            _, found, issue = self.read(paths[0])
-            if candidate in found and not issue:
+            if lookup is not None:
+                found = lookup(paths[0]) or {}
+            else:
+                _, found, issue = self.read(paths[0])
+                if issue:
+                    continue
+            if candidate in found:
                 return paths[0], candidate, found[candidate]
         return None
 
     def inspect(self, path, name, focus=None):
         lines, symbols, issue = self.read(path)
+        if not name and focus is not None:
+            name = next(iter(touched_symbols(symbols, [(focus, focus)])), "")
         name = name or next(iter(symbols), "")
         if name and name not in symbols:
             raise ValueError("Symbol moved or was removed. Select a function again.")
@@ -438,9 +561,9 @@ class Workspace:
                     "target": {"path": target[0], "symbol": target[1], "line": target[2]["line"]} if target and not issue else None,
                 })
         changed_calls = None
-        before, _ = self.changes.get(path, (None, None))
-        _, after = self.changes.get(path, (None, None))
-        if item and before is not None and not issue and after == self.baseline.get(path):
+        before, after = self.changes.get(path, (None, None))
+        if (item and before is not None and after is not None and not issue
+                and (self.change_versions.get(path) == self.files[path] or after == self.baseline.get(path))):
             try:
                 _, before_symbols = parse_text(path, before.decode())
             except (SyntaxError, UnicodeError, RecursionError):
@@ -476,7 +599,8 @@ class Workspace:
             "canvasPreview": [row[:240] for row in lines[line - 1:line + 4]],
             "cards": cards, "moreCards": len(related) - len(cards),
             "module": module_group(path),
-            "change": self.change(path), "callChanges": changed_calls, "python": path.endswith(".py"),
+            "change": self.change(path), "turnChange": self.change(path, "turn"),
+            "callChanges": changed_calls, "python": path.endswith(".py"),
         }
 
     def poll_events(self):
@@ -486,8 +610,9 @@ class Workspace:
             with self.events.open("rb") as stream:
                 stats = os.fstat(stream.fileno())
                 identity = (stats.st_dev, stats.st_ino)
-                if identity != self.log_identity or stats.st_size < self.offset:
+                if identity != self.log_identity or stats.st_size < max(self.offset, self.replay_until):
                     self.offset = 0
+                    self.replay_until = 0
                     self.log_identity = identity
                 stream.seek(self.offset)
                 # Read bounded batches. Leave a partial, currently written line for the next poll.
@@ -497,44 +622,164 @@ class Workspace:
                     if len(batch) == 2_000_000:
                         self.offset += len(batch)
                     return
+                position = self.offset
                 self.offset += end + 1
         except OSError:
             return
-        for line in batch[:end].splitlines():
+        for line in batch[:end + 1].splitlines(keepends=True):
+            position += len(line)
             try:
                 event = json.loads(line)
                 if isinstance(event, dict):
-                    self.decode_event(event)
+                    self.decode_event(event, track_turn=position > self.replay_until)
             except (OSError, RuntimeError, TypeError, ValueError, OverflowError):
                 continue
 
-    def decode_event(self, event):
+    def turn_summaries(self):
+        return self.turns.summaries()
+
+    def build_turn_report(self, turn):
+        diffs = {}
+        truncated = turn.get("truncated", False)
+        for path, pair in turn["pairs"].items():
+            change = self.comparison(*pair)
+            lines = []
+            size = 0
+            for line in change["lines"][:120]:
+                shortened = line[:512]
+                size += len(shortened.encode()) + 4
+                if size > 16_000:
+                    break
+                lines.append(shortened)
+            diffs[path] = {**change, "lines": lines,
+                           "truncated": change["truncated"] or lines != change["lines"]}
+        impact = turn_impact(self, turn["pairs"], turn["prior"])
+        return {
+            **self.turns.metadata(turn), **impact, "events": turn["events"], "notes": turn["notes"],
+            "diffs": diffs, "truncated": truncated,
+        }
+
+    def turn_report(self, identifier):
+        report = self.turn_details(identifier)
+        self.execution_map.refresh()
+        return {**{key: value for key, value in report.items() if key != "locations"},
+                "endpoints": self.execution_map.match(report["locations"])}
+
+    def turn_details(self, identifier):
+        report = self.turns.completed.get(identifier)
+        if report is None:
+            turn = next((item for item in self.turns.active.values() if item["id"] == identifier), None)
+            if turn is None:
+                raise ValueError("Turn is no longer available")
+            report = self.build_turn_report(turn)
+        return report
+
+    def execution_chain(self, identifier, turn):
+        self.execution_map.refresh()
+        locations = self.turn_details(turn)["locations"] if turn else []
+        return self.execution_map.match(locations, identifier)[0]
+
+    def finish_turn(self, owner, timestamp, status):
+        if owner not in self.turns.active:
+            return
+        turn = self.turns.active[owner]
+        if turn["capture"] or any(editor == owner for editor, _ in self.turn_baselines.values()):
+            self.scan()
+        for path, (editor, _) in list(self.turn_baselines.items()):
+            if editor == owner:
+                del self.turn_baselines[path]
+        self.turns.finish(owner, timestamp, status, self.build_turn_report(turn))
+        self.persist_history()
+
+    def start_turn(self, owner, timestamp, prompt="", native=""):
+        if len(self.turns.active) >= MAX_TURNS:
+            self.finish_turn(next(iter(self.turns.active)), timestamp, "interrupted")
+        return self.turns.start(owner, timestamp, prompt, native)
+
+    def hook_event(self, event, track_turn):
+        provider, kind = event.get("provider"), event.get("kind")
+        if provider not in PROVIDERS or kind not in HOOK_KINDS:
+            return
+        status = event.get("state", "")
+        if status not in {"", "started", "returned", "failed", "completed"}:
+            return
+        session = event.get("session", "")
+        session = session if valid_hash(session, 8) else ""
+        native = event.get("turn")
+        native = native if valid_hash(native, 16) else ""
+        at = event.get("at", "")
+        at = at if isinstance(at, str) and len(at) == 8 and all(c in "0123456789:" for c in at) else ""
+        timestamp = event_timestamp(event.get("timestamp"))
+        owner = (provider, session)
+        turn = self.turns.active.get(owner) if track_turn else None
+        if track_turn:
+            if kind == "turn.started":
+                prompt = event.get("prompt")
+                prompt = " ".join(prompt[:PROMPT_LIMIT * 4].split())[:PROMPT_LIMIT] if isinstance(prompt, str) else ""
+                if turn and (not native or (turn["native"] and native != turn["native"])):
+                    self.finish_turn(owner, timestamp, "interrupted")
+                    turn = None
+                if turn is None:
+                    turn = self.start_turn(owner, timestamp, prompt, native)
+                elif not turn["prompt"]:
+                    turn["prompt"] = prompt
+            elif kind in {"file_change", "command_execution"} and turn is None:
+                turn = self.start_turn(owner, timestamp, native=native)
+            if turn and native and turn["native"] and native != turn["native"]:
+                turn = None
+
+        paths = event.get("paths") or [""]
+        if isinstance(paths, list):
+            for path in paths[:8]:
+                if path != "" and (not project_path(path) or len(path) > 512
+                                   or not (self.root / path).resolve().is_relative_to(self.root)):
+                    continue
+                activity = self.event("agent", kind, path, status, provider, session, at, timestamp)
+                if turn is not None:
+                    self.turns.event(turn, activity)
+                    if kind == "file_change" and path and path not in self.turn_baselines:
+                        if len(self.turn_baselines) >= MAX_CHANGES:
+                            oldest = next(iter(self.turn_baselines))
+                            editor, _ = self.turn_baselines.pop(oldest)
+                            self.turns.active[editor]["truncated"] = True
+                        before = self.previous_snapshot(path, self.files.get(path), self.baseline.get(path))
+                        self.turn_baselines[path] = (owner, before)
+        if turn is not None:
+            if kind == "command_execution":
+                turn["capture"] = True
+            if kind in TURN_END:
+                status = {"turn.failed": "failed", "turn.interrupted": "interrupted",
+                          "session.ended": "interrupted"}.get(kind, "completed")
+                self.finish_turn(owner, timestamp, status)
+
+    def decode_event(self, event, track_turn=True):
         phase = event.get("type")
         if phase == "live-code-map.design":
             note = {key: event.get(key) for key in ("decision", "reason", "flow")}
             if all(isinstance(value, str) and 0 < len(value) <= 400 for value in note.values()):
                 self.design = note
-                self.event("agent", "design")
+                timestamp = event_timestamp(event.get("timestamp"))
+                provider, session = event.get("provider"), event.get("session")
+                turn = None
+                if track_turn:
+                    if isinstance(provider, str) and valid_hash(session, 8):
+                        turn = self.turns.active.get((provider, session))
+                    elif len(self.turns.active) == 1:
+                        turn = next(iter(self.turns.active.values()))
+                activity = self.event("agent", "design", timestamp=timestamp)
+                if turn is not None:
+                    turn["notes"] = [*turn["notes"][-7:], {**note, "timestamp": timestamp}]
+                    self.turns.event(turn, activity)
             return
         if phase == "live-code-map.hook":
-            provider, kind = event.get("provider"), event.get("kind")
-            if provider not in PROVIDERS or kind not in HOOK_KINDS:
-                return
-            status = event.get("state", "")
-            if status not in {"", "started", "returned", "failed"}:
-                return
-            session = event.get("session", "")
-            session = session if isinstance(session, str) and len(session) == 8 and all(c in "0123456789abcdef" for c in session) else ""
-            at = event.get("at", "")
-            at = at if isinstance(at, str) and len(at) == 8 and all(c in "0123456789:" for c in at) else ""
-            paths = event.get("paths") or [""]
-            if isinstance(paths, list):
-                for path in paths[:8]:
-                    if isinstance(path, str) and len(path) <= 512 and (self.root / path).resolve().is_relative_to(self.root):
-                        self.event("agent", kind, path, status, provider, session, at)
+            self.hook_event(event, track_turn)
             return
+        if phase == "thread.started" and isinstance(event.get("thread_id"), str):
+            self.exec_session = hashlib.sha256(event["thread_id"].encode()).hexdigest()[:8]
+            return
+        normalized = {"provider": "codex", "session": self.exec_session}
         if phase in {"turn.started", "turn.completed", "turn.failed"}:
-            self.event("agent", phase)
+            self.hook_event({**normalized, "kind": phase}, track_turn)
         if phase not in {"item.started", "item.completed"}:
             return
         item = event.get("item")
@@ -543,26 +788,35 @@ class Workspace:
         kind = item.get("type")
         state = "started" if phase == "item.started" else "failed" if item.get("status") == "failed" or (kind == "command_execution" and item.get("exit_code") not in {0, None}) else "completed"
         if kind in {"command_execution", "mcp_tool_call"}:
-            self.event("agent", kind, state=state)
+            self.hook_event({**normalized, "kind": kind, "state": state}, track_turn)
         if kind != "file_change":
             return
+        paths = []
         for change in item.get("changes") or []:
             if not isinstance(change, dict) or not isinstance(change.get("path"), str):
                 continue
             file = (self.root / change["path"]).resolve()
             if file.is_relative_to(self.root):
-                self.event("agent", kind, file.relative_to(self.root).as_posix(), state)
+                paths.append(file.relative_to(self.root).as_posix())
+        self.hook_event({**normalized, "kind": kind, "state": state, "paths": paths}, track_turn)
 
     def refresh(self):
+        self.poll_events()
         if time.monotonic() - self.last_scan >= .7:
             self.scan()
-        self.poll_events()
 
     def snapshot(self):
         self.refresh()
+        self.execution_map.refresh()
+        turns = self.turn_summaries()
+        sessions = list({(row["provider"], row["session"]): {
+            "provider": row["provider"], "session": row["session"]
+        } for row in turns}.values())
         return {"project": self.root.name, "files": sorted(self.files), "revision": self.revision,
                 "activity": list(self.activity), "agent": self.events is not None,
-                "design": self.design}
+                "design": self.design, "turns": turns, "sessions": sessions,
+                "executionMap": {**self.execution_map.status, "revision": self.execution_map.revision,
+                                 "chains": self.execution_map.catalog()}}
 
 
 def find_zed():
@@ -572,7 +826,8 @@ def find_zed():
 
 def serve(args, workspace=None):
     if workspace is None:
-        workspace = Workspace(args.project, args.events, getattr(args, "history", None))
+        workspace = Workspace(args.project, args.events, getattr(args, "history", None),
+                              getattr(args, "architecture", None))
     ready_file = getattr(args, "ready_file", None)
     workspace_lock = Lock()
     entry_path, _, entry_symbol = args.entry.partition("::")
@@ -635,7 +890,23 @@ def serve(args, workspace=None):
                 path = query.get("path", [""])[0]
                 with workspace_lock:
                     change = workspace.change(path)
-                self.reply({"path": path, "change": change})
+                    turn_change = workspace.change(path, "turn")
+                self.reply({"path": path, "change": change, "turnChange": turn_change})
+            elif request.path == "/api/turn":
+                try:
+                    with workspace_lock:
+                        report = workspace.turn_report(query.get("id", [""])[0])
+                    self.reply(report)
+                except ValueError as error:
+                    self.reply({"error": str(error)}, 404)
+            elif request.path == "/api/execution-chain":
+                try:
+                    with workspace_lock:
+                        result = workspace.execution_chain(int(query.get("id", [""])[0]),
+                                                           query.get("turn", [""])[0])
+                    self.reply(result)
+                except ValueError as error:
+                    self.reply({"error": str(error)}, 404)
             elif request.path in {"/api/modules", "/api/module", "/api/imports"}:
                 try:
                     with workspace_lock:
@@ -696,7 +967,7 @@ def serve(args, workspace=None):
             write_json(ready_file, {"url": address, "instance": instance, "pid": os.getpid()})
         stop = Event()
         watcher = None
-        if workspace.history:
+        if workspace.history or workspace.events:
             def watch():
                 while not stop.wait(1):
                     with workspace_lock:
@@ -720,6 +991,7 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("--entry", default="", help="relative Python file::qualified function name")
     parser.add_argument("--events", type=Path, help="optional plugin event log or Codex exec --json output file")
+    parser.add_argument("--architecture", type=Path, help="architecture or endpoint graph JSON for this checkout")
     parser.add_argument("--desktop-hooks", action="store_true", help="connect desktop clients for this project while the viewer runs")
     parser.add_argument("--history", type=Path, help="persist recent file comparisons to this local file")
     parser.add_argument("--ready-file", type=Path, help=argparse.SUPPRESS)

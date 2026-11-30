@@ -11,7 +11,7 @@ function fields(tool, args) {
 }
 
 export default async function LiveCodeMap({ directory }) {
-  function capture(event, session, tool, args) {
+  function capture(event, session, tool, args, prompt, turn) {
     return new Promise(resolve => {
       const message = JSON.stringify({
         cwd: directory,
@@ -19,6 +19,8 @@ export default async function LiveCodeMap({ directory }) {
         session_id: session,
         tool_name: tool,
         tool_input: tool ? fields(tool, args) : undefined,
+        prompt,
+        turn_id: turn,
       });
       if (Buffer.byteLength(message) > 2_000_000) {
         resolve();
@@ -36,6 +38,12 @@ export default async function LiveCodeMap({ directory }) {
   }
 
   return {
+    "chat.message": async (input, output) => {
+      const text = (output.parts || []).filter(part => part.type === "text" && !part.synthetic)
+        .map(part => part.text).join(" ").replace(/\s+/gu, " ").trim();
+      await capture("UserPromptSubmit", input.sessionID, undefined, undefined,
+        Array.from(text).slice(0, 160).join(""), output.message?.id || input.messageID);
+    },
     "tool.execute.before": async (input, output) => {
       if (tools.has(input.tool)) await capture("PreToolUse", input.sessionID, input.tool, output.args);
     },

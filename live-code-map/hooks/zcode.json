@@ -1,5 +1,21 @@
 {
   "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "process",
+            "command": "python3",
+            "args": [
+              "-B",
+              "${ZCODE_PLUGIN_ROOT}/hooks/capture.py",
+              "zcode"
+            ],
+            "timeoutMs": 2000
+          }
+        ]
+      }
+    ],
     "SessionStart": [
       {
         "hooks": [

@@ -8,6 +8,7 @@ from tempfile import NamedTemporaryFile
 
 
 MAX_SNAPSHOT = 128_000
+MAX_FILE_SIZE = 768_000
 MAX_CHANGES = 32
 MAX_HISTORY_BYTES = 12_000_000
 WORKSPACE_EVENTS = {"added", "modified", "removed"}
@@ -32,11 +33,28 @@ def project_path(value):
 
 
 def save_history(path, workspace):
-    changes = [[name, *[base64.b64encode(value).decode("ascii") if value is not None else None
-                       for value in pair]] for name, pair in workspace.changes.items()]
-    events = [{"path": event["path"], "kind": event["kind"], "time": event["time"]}
+    def encode_changes(changes, budget):
+        rows = []
+        size = 0
+        for name, pair in reversed(changes.items()):
+            row = [name, *(base64.b64encode(value).decode("ascii") if value is not None else None
+                          for value in pair)]
+            row_size = len(json.dumps(row)) + 2
+            if size + row_size > budget:
+                break
+            rows.append(row)
+            size += row_size
+        return rows[::-1], size
+
+    events = [{"path": event["path"], "kind": event["kind"], "time": event["time"],
+               "timestamp": event["timestamp"]}
               for event in reversed(workspace.activity) if event["source"] == "workspace"]
-    write_json(path, {"root": str(workspace.root), "changes": changes, "events": events})
+    reports = workspace.turns.persisted()
+    budget = MAX_HISTORY_BYTES - 512_000 - len(json.dumps(reports, ensure_ascii=False).encode())
+    turns, used = encode_changes(workspace.turn_changes, budget // 2)
+    saves, _ = encode_changes(workspace.changes, budget - used)
+    write_json(path, {"root": str(workspace.root), "changes": saves, "turnChanges": turns,
+                      "events": events, "turnReports": reports})
 
 
 def load_history(path, workspace):
@@ -46,16 +64,20 @@ def load_history(path, workspace):
         saved = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(saved, dict) or saved.get("root") != str(workspace.root):
             raise ValueError("History belongs to a different project")
-        for row in saved["changes"][-MAX_CHANGES:]:
-            name, left, right = row
-            if project_path(name):
-                pair = [base64.b64decode(value, validate=True) if value is not None else None for value in (left, right)]
-                if all(value is None or len(value) <= MAX_SNAPSHOT for value in pair):
-                    workspace.remember_change(name, *pair)
+        for key, scope in (("changes", "save"), ("turnChanges", "turn")):
+            for name, left, right in saved.get(key, [])[-MAX_CHANGES:]:
+                if project_path(name):
+                    pair = [base64.b64decode(value, validate=True) if value is not None else None
+                            for value in (left, right)]
+                    if all(value is None or len(value) <= MAX_FILE_SIZE for value in pair):
+                        workspace.remember_change(name, *pair, scope=scope)
+        workspace.turns.restore(saved.get("turnReports"))
         for event in saved["events"][-48:]:
             name, kind, at = event.get("path"), event.get("kind"), event.get("time")
             if project_path(name) and kind in WORKSPACE_EVENTS and isinstance(at, str) and len(at) == 8:
-                workspace.event("workspace", kind, name, at=at)
+                timestamp = event.get("timestamp")
+                workspace.event("workspace", kind, name, at=at,
+                                timestamp=timestamp if isinstance(timestamp, str) else "")
     except FileNotFoundError:
         return
     except (OSError, ValueError, TypeError, AttributeError, KeyError, binascii.Error) as error:

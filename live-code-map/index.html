@@ -91,6 +91,26 @@ pre{margin:0;background:#152338;color:#dce9fc;border-radius:9px;padding:.55rem 0
 .evidence-note{margin:.4rem 0}.call-delta{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:.5rem 0;padding:0}.call-delta li{border-radius:7px;padding:.3rem .5rem;background:var(--mint);color:var(--sea)}.call-delta li.removed{background:#ffeded;color:#a22031}
 .design-record{margin:.5rem 0 1rem;padding:.65rem .8rem;background:var(--lilac);border-radius:9px}.design-record dl{margin:.45rem 0 0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:.32rem .65rem}.design-record dt{font-weight:650}.design-record dd{margin:0}
 #problem{margin-top:.45rem;color:var(--orange);font-size:.8rem}.error{color:#9b341b}.notice{height:auto;font-size:.72rem;color:var(--muted);margin-top:12px}
+.turn-panel{margin-bottom:14px}.turn-panel h3{margin:.8rem 0 .35rem}
+.turn-panel>.titlebar{margin-bottom:8px}
+.turn-controls{display:flex;flex:0 1 38rem;flex-wrap:wrap;gap:8px;min-width:0;max-width:100%}
+.turn-controls select{min-width:0;max-width:100%}
+#turn-select{flex:1 1 16rem;width:0}
+#turn-session{flex:0 1 10rem}
+.turn-summary{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .65rem;padding:.35rem 0;border-bottom:1px solid var(--line)}
+.turn-summary p{flex:1 1 20rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.turn-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:0 1.1rem}
+.turn-items{margin:.3rem 0;padding-left:1.25rem;max-height:13rem;overflow:auto}
+.turn-items li{margin-bottom:.25rem;overflow-wrap:anywhere}
+.turn-items button{padding:.2rem .35rem;font-size:.74rem;text-align:left}
+.turn-items [data-impact]{padding:.25rem .35rem;border-radius:.3rem}
+.turn-items [data-impact=direct]{background:var(--mint);color:var(--sea)}
+.turn-items [data-impact=upstream]{background:var(--pale);color:var(--blue)}
+#turn-diff pre{margin-top:.35rem;background:#f6f8fb;color:var(--ink);border:1px solid var(--line)}
+#turn-diff .added{background:var(--mint);color:var(--sea)}
+#turn-diff .removed{background:#ffeded;color:#a22031}
+#turn-diff .hunk{color:var(--violet)}
+#turn-files,#chain-select{max-width:100%}
 @media(max-width:805px){.grid{grid-template-columns:minmax(0,1fr)}.feed{max-height:13rem}.mast{margin-bottom:14px}}
 @media(max-width:420px){.target{font-size:.74rem;padding:.35rem .2rem}.root-node{font-size:.85rem}.panel{padding:11px}}
 </style>
@@ -101,6 +121,42 @@ pre{margin:0;background:#152338;color:#dce9fc;border-radius:9px;padding:.55rem 0
     <div><h1 data-text="brand">Live Code Map</h1><p class="muted wrap" id="workspace-name" data-text="viewer">Code walkthrough</p></div>
     <div class="mast-actions"><select id="language" aria-label="Language" data-aria="language"><option value="en">English</option><option value="zh-CN">中文</option></select><select id="auto-client" hidden aria-label="Auto-open client" data-aria="autoClient"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="zcode">ZCode</option><option value="opencode">OpenCode</option></select><button id="auto-open" type="button" hidden aria-pressed="false"></button><span class="status" id="connection" aria-live="polite" data-text="connecting">Connecting</span><button class="primary" id="demo-next" type="button" hidden data-text="nextDemo">Next demo step</button></div>
   </header>
+  <section id="turn-panel" class="panel turn-panel" aria-labelledby="turn-title" hidden>
+    <header class="titlebar">
+      <h2 id="turn-title" data-text="turnTimeline">Agent turns</h2>
+      <div id="turn-controls" class="turn-controls" hidden>
+        <select id="turn-select" aria-label="Choose a turn" data-aria="chooseTurn" aria-describedby="turn-summary"></select>
+        <select id="turn-session" aria-label="Filter by session" data-aria="turnSession" hidden></select>
+      </div>
+    </header>
+    <div id="turn-summary" class="turn-summary" hidden>
+      <p id="turn-prompt"></p>
+      <span id="turn-meta" class="small muted"></span>
+    </div>
+    <p id="turn-message" class="small muted" aria-live="polite"></p>
+    <div id="turn-report" class="turn-details" hidden>
+      <section>
+        <h3 data-text="turnFiles">Turn diff</h3>
+        <select id="turn-files" aria-label="Changed file" data-aria="turnFile"></select>
+        <div id="turn-diff"></div>
+        <details id="turn-events"><summary data-text="turnEvents">Turn events</summary><ol id="turn-event-list" class="turn-items"></ol></details>
+      </section>
+      <section>
+        <h3 data-text="changedSymbols">Changed functions</h3>
+        <div id="turn-symbols"></div>
+        <h3 data-text="upstreamCalls">Upstream callers</h3>
+        <div id="turn-callers"></div>
+        <details id="turn-notes"><summary data-text="turnNotes">Design notes</summary><div id="turn-note-list"></div></details>
+      </section>
+    </div>
+    <section id="turn-map" hidden>
+      <h3 data-text="executionChains">Execution chains</h3>
+      <p id="chain-status" class="small muted"></p>
+      <div id="endpoint-hits"></div>
+      <select id="chain-select" aria-label="Execution chain" data-aria="executionChain"></select>
+      <div id="chain-detail"></div>
+    </section>
+  </section>
   <div class="grid">
     <section class="panel" aria-labelledby="activity-title">
       <header class="titlebar"><div><h2 id="activity-title" data-text="activity">Activity</h2><p class="panel-intro muted small" id="activity-caption"></p></div></header>
@@ -132,7 +188,14 @@ pre{margin:0;background:#152338;color:#dce9fc;border-radius:9px;padding:.55rem 0
           <button id="view-design" type="button" aria-pressed="false" aria-controls="evidence-design" data-text="design">Design</button>
         </div>
         <div id="evidence-source"><pre id="excerpt" aria-label="Source preview" data-aria="excerpt"></pre></div>
-        <div id="evidence-diff" hidden><p id="diff-note" class="muted small evidence-note"></p><pre id="diff" aria-label="File diff" data-aria="fileDiff" hidden></pre></div>
+        <div id="evidence-diff" hidden>
+          <select id="diff-scope" aria-label="Diff scope" data-aria="diffScope" hidden>
+            <option value="turn" data-text="turnDiff">Turn</option>
+            <option value="save" data-text="saveDiff">Latest save</option>
+          </select>
+          <p id="diff-note" class="muted small evidence-note"></p>
+          <pre id="diff" aria-label="File diff" data-aria="fileDiff" hidden></pre>
+        </div>
         <div id="evidence-design" hidden>
           <section class="design-record small" aria-labelledby="record-title">
             <h3 id="record-title" data-text="agentDesign">Agent Design Note</h3>
@@ -185,6 +248,39 @@ const copy = {
   design:["Design","设计"],
   excerpt:["Source preview","源码摘录"],
   fileDiff:["File diff","文件差异"],
+  diffScope:["Diff scope","差异范围"],
+  turnDiff:["Turn","整轮"],
+  saveDiff:["Latest save","最近一次保存"],
+  turnChanges:["Changes in this agent turn","本轮 Agent 改动"],
+  turnTimeline:["Agent turns","Agent 轮次"],
+  chooseTurn:["Choose a turn","选择轮次"],
+  turnSession:["Filter by session","按会话筛选"],
+  allSessions:["All sessions","所有会话"],
+  turnLatest:["Follow latest turn","跟随最新轮次"],
+  turnNoPrompt:["Prompt preview unavailable","暂无提示词预览"],
+  removedFunction:["Removed","已移除"],
+  turnFiles:["Turn diff","整轮 diff"],
+  turnFile:["Changed file","改动文件"],
+  turnEvents:["Turn events","本轮事件"],
+  turnNotes:["Design notes","设计笔记"],
+  changedSymbols:["Changed functions","改动函数"],
+  upstreamCalls:["Upstream callers","上游调用方"],
+  upstreamSite:["{caller} calls {callee} · {depth} hops","{caller} 调用 {callee} · 上游第 {depth} 层"],
+  noChangedSymbols:["No changed Python functions identified.","未识别出有改动的 Python 函数。"],
+  noUpstreamCalls:["No upstream Python calls resolved.","未解析到上游 Python 调用。"],
+  noTurnFiles:["No file changes captured.","本轮未采集到文件改动。"],
+  turnDiffLimited:["This diff is shortened in turn history.","轮次历史只保留这份 diff 的部分内容。"],
+  turnLimited:["Some events or files exceeded the turn history limit.","部分事件或文件超出轮次记录上限。"],
+  running:["In progress","进行中"],
+  interrupted:["Interrupted","已中断"],
+  executionChains:["Execution chains","执行链"],
+  executionChain:["Execution chain","执行链"],
+  selectChain:["Choose an execution chain","选择执行链"],
+  affectedSteps:["{name} · steps {steps}","{name} · 第 {steps} 步"],
+  directImpact:["Changed","直接改动"],
+  upstreamImpact:["Upstream caller","上游调用"],
+  noEndpointHits:["No execution chain steps matched this turn.","本轮没有匹配到执行链步骤。"],
+  sourceSnapshot:["Map location · {path}:{line}","地图源码位置 · {path}:{line}"],
   agentDesign:["Agent Design Note","Agent 的设计说明"],
   waitingDesign:["Waiting for a design note from the agent.","等待 Agent 提交设计说明。"],
   decision:["Decision","决定"],
@@ -267,7 +363,7 @@ const copy = {
   branchComplete:["On completion (no break)","正常结束（未 break）"],
   waitingDiff:["Waiting for a file save to compare.","等待可比较的文件保存。"],
   sameSnapshots:["The snapshots are identical.","两次快照内容相同。"],
-  truncatedDiff:["Latest save · First 220 lines of diff","最近一次保存 · 仅显示前 220 行差异"],
+  truncatedDiff:["First 220 lines of diff","仅显示前 220 行差异"],
   latestSave:["Latest observed save","最近一次观测到的文件保存"],
   missingSnapshots:["No before-and-after snapshots are available for this file.","该文件缺少可比较的前后快照。"],
   utf8Diff:["Diffs are available for UTF-8 text files.","这个原型显示 UTF-8 文本差异。"],
@@ -366,7 +462,7 @@ let moduleFileLimit = 40;
 let moduleFilter = "";
 let allModuleLinks = false;
 const labels = {
-  "turn.started":"turnStart", "turn.completed":"turnEnd", "turn.failed":"turnFail",
+  "turn.started":"turnStart", "turn.completed":"turnEnd", "turn.failed":"turnFail", "turn.interrupted":"interrupted",
   "session.started":"sessionStart", "session.ended":"sessionEnd", "session.idle":"sessionIdle",
   "subagent.started":"subagentStart", "subagent.ended":"subagentEnd",
   file_read:"fileRead", design:"noteUpdated", command_execution:"command",
@@ -1105,13 +1201,21 @@ function setView(next) {
   }
 }
 
-function renderEvidence(result) {
-  const change = result.change;
+function renderDiff(result) {
+  const scope = $("diff-scope");
+  scope.hidden = !(result.turnChange && result.change);
+  const useTurn = result.turnChange && scope.value !== "save";
+  const change = useTurn ? result.turnChange : result.change;
   $("diff-note").textContent = !change ? t("waitingDiff") : t(change.issue) ||
-    (!change.lines.length ? t("sameSnapshots") : change.truncated ? t("truncatedDiff") : t("latestSave"));
+    (!change.lines.length ? t("sameSnapshots") : change.truncated ? t("truncatedDiff") :
+      t(useTurn ? "turnChanges" : "latestSave"));
   $("diff").hidden = !change?.lines.length;
   const tones = {"+":"added","-":"removed","@":"hunk"};
   $("diff").replaceChildren(...(change?.lines || []).map(line => node("span",line,tones[line[0]])));
+}
+
+function renderEvidence(result) {
+  renderDiff(result);
   const delta = result.callChanges;
   $("design-note").textContent = !result.python ? t("pythonDelta") : !delta ? t("waitingDelta") :
     delta.added.length || delta.removed.length ? t("delta") : t("noDelta");
@@ -1184,6 +1288,224 @@ async function inspect(target, path, refresh=false, evidenceView) {
   }
 }
 
+let pinnedTurn = "";
+let sessionFilter = "";
+let turnReport = null;
+let turnFile = "";
+let turnRequest = 0;
+let chainRequest = 0;
+let chainDetail = null;
+
+function localTime(timestamp) {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleString(language);
+}
+
+function sessionName(row) {
+  return [providers[row.provider] || row.provider, row.session].filter(Boolean).join(" · ");
+}
+
+function sessionKey(row) {
+  return row.provider + ":" + row.session;
+}
+
+function option(value, label) {
+  const element = node("option",label);
+  element.value = value;
+  return element;
+}
+
+function updateSelect(select, rows, value) {
+  if (select.options.length !== rows.length ||
+      rows.some(([key,label], index) => select.options[index].value !== key || select.options[index].text !== label)) {
+    select.replaceChildren(...rows.map(([key,label]) => option(key,label)));
+  }
+  if (select.value !== value) select.value = value;
+}
+
+function timelineSelection() {
+  const turns = (state?.turns || []).filter(turn => !sessionFilter || sessionKey(turn) === sessionFilter);
+  return {turns, selectedTurn:turns.find(turn => turn.id === pinnedTurn) || turns[0]};
+}
+
+function renderTimeline() {
+  const map = state?.executionMap;
+  const sessions = state?.sessions || [];
+  if (!sessions.some(row => sessionKey(row) === sessionFilter)) sessionFilter = "";
+  const {turns, selectedTurn} = timelineSelection();
+  if (pinnedTurn && !turns.some(turn => turn.id === pinnedTurn)) pinnedTurn = "";
+  $("turn-panel").hidden = !(state?.turns?.length || map?.files.length || map?.errors.length);
+  $("turn-controls").hidden = !turns.length;
+  $("turn-session").hidden = sessions.length < 2;
+  updateSelect($("turn-session"), [["",t("allSessions")],
+    ...sessions.map(row => [sessionKey(row),sessionName(row)])], sessionFilter);
+  updateSelect($("turn-select"), [["",t("turnLatest")], ...turns.map(turn => {
+    const text = Array.from(turn.prompt || t("turnNoPrompt"));
+    const preview = text.slice(0,64).join("") + (text.length > 64 ? "…" : "");
+    return [turn.id,[localTime(turn.startedAt), providers[turn.provider] || turn.provider, preview].join(" · ")];
+  })], pinnedTurn);
+  const prompt = selectedTurn?.prompt || t("turnNoPrompt");
+  $("turn-summary").hidden = !selectedTurn;
+  $("turn-prompt").textContent = prompt;
+  $("turn-prompt").title = prompt;
+  $("turn-meta").textContent = selectedTurn
+    ? [sessionName(selectedTurn), t(selectedTurn.status), localTime(selectedTurn.startedAt)].join(" · ") : "";
+  $("turn-map").hidden = !(map?.files.length || map?.errors.length);
+  $("chain-status").textContent = [...(map?.files || []), ...(map?.errors || [])].join(" · ");
+  const select = $("chain-select"), chain = select.value;
+  select.replaceChildren(option("",t("selectChain")),
+    ...(map?.chains || []).map(row => option(String(row.id),[row.title,row.context].filter(Boolean).join(" · "))));
+  select.value = (map?.chains || []).some(row => String(row.id) === chain) ? chain : "";
+  select.hidden = !map?.chains.length;
+}
+
+function renderTurnDiff() {
+  const change = turnReport?.diffs[turnFile];
+  const box = $("turn-diff");
+  if (!change || change.issue || !change.lines.length) {
+    box.replaceChildren(node("p",t(change?.issue || (change ? "sameSnapshots" : "noTurnFiles")),"small muted"));
+    return;
+  }
+  const code = node("pre");
+  const tones = {"+":"added","-":"removed","@":"hunk"};
+  code.append(...change.lines.map(line => node("span",line,tones[line[0]])));
+  box.replaceChildren(code);
+  if (change.truncated) box.append(node("p",t("turnDiffLimited"),"small muted"));
+}
+
+function sourceControl(row, label, title) {
+  if (!row || row.removed || !state?.files.includes(row.path)) return node("span",label);
+  const button = control(label, () => {
+    void inspect({path:row.path,focus:row.line},[],false,"source");
+    $("inspect-title").scrollIntoView?.({block:"start"});
+  });
+  button.title = title || row.path + ":" + row.line;
+  return button;
+}
+
+function turnRows(rows, label, empty) {
+  if (!rows.length) return node("p",t(empty),"small muted");
+  const list = node("ol",undefined,"turn-items");
+  list.append(...rows.map(row => {
+    const item = node("li");
+    item.append(sourceControl(row,label(row)));
+    return item;
+  }));
+  return list;
+}
+
+function renderChain() {
+  const container = $("chain-detail");
+  if (!chainDetail) {
+    container.replaceChildren();
+    return;
+  }
+  const list = node("ol",undefined,"turn-items");
+  list.append(...chainDetail.steps.map(step => {
+    const label = step.title + (step.impact ? " · " + t(step.impact + "Impact") : "");
+    const row = node("li");
+    if (step.impact) row.dataset.impact = step.impact;
+    const title = step.source ? t("sourceSnapshot",step.source) : "";
+    row.append(sourceControl(step.source,label,title));
+    return row;
+  }));
+  container.replaceChildren(list);
+}
+
+async function loadChain() {
+  const value = $("chain-select").value;
+  const request = ++chainRequest;
+  chainDetail = null;
+  if (!value) {
+    renderChain();
+    return;
+  }
+  const hit = turnReport?.endpoints.find(row => String(row.id) === value);
+  try {
+    const params = new URLSearchParams({id:value,turn:turnReport?.id || ""});
+    const detail = hit || await api("/api/execution-chain?" + params);
+    if (request !== chainRequest) return;
+    chainDetail = detail;
+    renderChain();
+  } catch (error) {
+    if (request === chainRequest) $("chain-detail").replaceChildren(node("p",error.message,"small error"));
+  }
+}
+
+function renderTurnReport() {
+  const report = turnReport;
+  $("turn-report").hidden = !report;
+  const hits = $("endpoint-hits");
+  const mapAvailable = Boolean(state?.executionMap?.chains.length);
+  hits.replaceChildren();
+  if (!report) return;
+  $("turn-message").textContent = report.truncated ? t("turnLimited") : "";
+  const files = Object.keys(report.diffs);
+  turnFile = files.includes(turnFile) ? turnFile : files[0] || "";
+  $("turn-files").replaceChildren(...files.map(path => option(path,path)));
+  $("turn-files").value = turnFile;
+  $("turn-files").hidden = !files.length;
+  renderTurnDiff();
+  $("turn-events").hidden = !report.events.length;
+  $("turn-event-list").replaceChildren(...report.events.map(event => {
+    const eventLabel = t(labels[event.kind] || event.kind);
+    return node("li",[localTime(event.timestamp),eventLabel,event.state && t(event.state),event.path].filter(Boolean).join(" · "));
+  }));
+  $("turn-symbols").replaceChildren(turnRows(report.symbols,
+    row => row.symbol + " · " + row.path + ":" + row.line + (row.removed ? " · " + t("removedFunction") : ""),
+    "noChangedSymbols"));
+  $("turn-callers").replaceChildren(turnRows(report.callers,row => t("upstreamSite",{
+    caller:row.symbol,callee:row.target.symbol,depth:row.depth,
+  }) + " · " + row.path + ":" + row.line,"noUpstreamCalls"));
+  $("turn-notes").hidden = !report.notes.length;
+  $("turn-note-list").replaceChildren(...report.notes.map(note => {
+    const article = node("article",undefined,"design-record");
+    article.append(node("time",localTime(note.timestamp),"small muted"));
+    const fields = node("dl");
+    for (const [key, label] of [["decision","decision"],["reason","reason"],["flow","expectedFlow"]]) {
+      fields.append(node("dt",t(label)),node("dd",note[key],"wrap"));
+    }
+    article.append(fields);
+    return article;
+  }));
+  if (!mapAvailable) return;
+  if (!report.endpoints.length) {
+    hits.append(node("p",t("noEndpointHits"),"small muted"));
+    return;
+  }
+  const list = node("ul",undefined,"turn-items");
+  list.append(...report.endpoints.map(endpoint => {
+    const row = node("li");
+    const steps = endpoint.steps.filter(step => step.impact).map(step => step.number).join(", ");
+    row.append(control(t("affectedSteps",{name:endpoint.title,steps}), () => {
+      $("chain-select").value = String(endpoint.id);
+      void loadChain();
+    }));
+    return row;
+  }));
+  hits.append(list);
+}
+
+async function loadSelectedTurn() {
+  renderTimeline();
+  const request = ++turnRequest;
+  const {selectedTurn} = timelineSelection();
+  try {
+    const report = selectedTurn ? await api("/api/turn?" + new URLSearchParams({id:selectedTurn.id})) : null;
+    if (request !== turnRequest) return;
+    if (report?.id !== turnReport?.id) {
+      turnFile = "";
+      $("chain-select").value = report?.endpoints[0] ? String(report.endpoints[0].id) : "";
+    }
+    turnReport = report;
+    renderTurnReport();
+    void loadChain();
+  } catch (error) {
+    if (request !== turnRequest) return;
+    $("turn-message").textContent = error.message;
+  }
+}
+
 async function poll() {
   try {
     const next = await api("/api/state");
@@ -1202,6 +1524,9 @@ async function poll() {
       renderFeed();
       renderDesign();
     }
+    if (!previous || previous.revision !== next.revision ||
+        previous.activity[0]?.id !== next.activity[0]?.id ||
+        previous.executionMap?.revision !== next.executionMap?.revision) void loadSelectedTurn();
     if (graphView === "modules" && modules?.revision !== next.revision) loadModules();
     if (!selected && next.entry.path && !details) await inspect(next.entry,[]);
     else if (previous?.revision !== next.revision && selected) await inspect({...selected,focus:details?.focus || details?.line},trail,true);
@@ -1266,6 +1591,11 @@ function applyLanguage() {
     $("activity-caption").textContent = t(state.agent ? "liveActivity" : "liveFiles");
   }
   if (state) renderFeed();
+  if (state && !demo) {
+    renderTimeline();
+    renderTurnReport();
+    renderChain();
+  }
   renderAutoOpen();
   if (graphView === "modules" && !details) renderModules($("diagram"));
   if (!details) return;
@@ -1287,12 +1617,25 @@ $("language").addEventListener("change",()=>{
 });
 applyLanguage();
 
+$("turn-session").addEventListener("change", () => {
+  sessionFilter = $("turn-session").value;
+  pinnedTurn = "";
+  void loadSelectedTurn();
+});
+$("turn-select").addEventListener("change", () => {
+  pinnedTurn = $("turn-select").value;
+  void loadSelectedTurn();
+});
+$("turn-files").addEventListener("change", () => { turnFile = $("turn-files").value; renderTurnDiff(); });
+$("chain-select").addEventListener("change", () => { void loadChain(); });
+
 $("file-lookup").addEventListener("change",()=> {
   const path = $("file-lookup").value.trim();
   if(state?.files.includes(path)) {setView("source");inspect({path,symbol:""},[]);}
   else showProblem(t("invalidFile"));
 });
 for (const key of ["source","diff","design"]) $("view-" + key).addEventListener("click",()=>setView(key));
+$("diff-scope").addEventListener("change",()=> {if (details) renderDiff(details);});
 function setGraphView(next) {
   graphView = next;
   for (const tab of graphViews) $("diagram-" + tab).setAttribute("aria-pressed",String(tab === next));

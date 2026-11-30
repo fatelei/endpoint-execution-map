@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Record only normalized tool metadata for an explicitly connected project."""
+"""Record normalized turn and tool metadata for a connected project."""
 import hashlib
 from contextlib import contextmanager
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ from tempfile import NamedTemporaryFile
 import time
 
 PROVIDERS = {"codex", "claude", "zcode", "opencode"}
+PROMPT_LIMIT = 160
 EDIT_TOOLS = {"edit", "multiedit", "write", "notebookedit", "apply_patch", "applypatch"}
 PHASES = {"PreToolUse": "started", "PostToolUse": "returned", "PostToolUseFailure": "failed"}
 LIFECYCLE = {
@@ -20,6 +22,8 @@ LIFECYCLE = {
     "SessionEnd": "session.ended",
     "SessionIdle": "session.idle",
     "Stop": "turn.completed",
+    "Interrupt": "turn.interrupted",
+    "UserPromptSubmit": "turn.started",
     "SubagentStart": "subagent.started",
     "SubagentStop": "subagent.ended",
 }
@@ -58,10 +62,18 @@ def normalize(provider, payload, root):
     event = payload.get("hook_event_name")
     identifier = payload.get("session_id")
     session = hashlib.sha256(identifier.encode()).hexdigest()[:8] if isinstance(identifier, str) else ""
+    stamp = datetime.now(timezone.utc)
     record = {
         "type": "live-code-map.hook", "provider": provider, "session": session,
-        "at": time.strftime("%H:%M:%S"),
+        "at": time.strftime("%H:%M:%S"), "timestamp": stamp.isoformat(timespec="seconds"),
     }
+    native_turn = payload.get("turn_id")
+    if isinstance(native_turn, str) and native_turn:
+        record["turn"] = hashlib.sha256(native_turn.encode()).hexdigest()[:16]
+    if event == "UserPromptSubmit":
+        prompt = payload.get("prompt")
+        if isinstance(prompt, str) and os.environ.get("LIVE_CODE_MAP_CAPTURE_PROMPTS") != "0":
+            record["prompt"] = " ".join(prompt.split())[:PROMPT_LIMIT]
     if event in LIFECYCLE:
         return {**record, "kind": LIFECYCLE[event]}
     if event not in PHASES:
@@ -243,7 +255,8 @@ def append_event(log, record):
     flags = os.O_WRONLY | os.O_APPEND | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(log, flags)
     try:
-        if stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o077:
             os.write(fd, line)
     finally:
         os.close(fd)

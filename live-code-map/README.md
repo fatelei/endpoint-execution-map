@@ -56,9 +56,19 @@ Open the URL printed in the terminal and leave the server running while you work
 | **Call Graph** | Follow direct calls and drill into each resolved function. |
 | **Sequence** | Read calls in source order along file lifelines. Same-file calls use loop arrows. Expand unresolved call sites as needed. |
 | **Flow** | Follow conditions, loops, and explicit returns or raises. Select a step to highlight its source line. |
-| **Diff and Design** | Compare the latest observed save with the previous snapshot, or review an agent's design note alongside static call changes. |
+| **Diff and Design** | Switch between the whole-turn comparison and the latest observed save. Open the Design tab for the latest design note and static call changes. |
 
 The graphs use static Python analysis. Sequence shows call sites in source order, while runtime branching, repetition, and dispatch depend on the actual inputs and execution. Files in other supported text formats can still be indexed, opened, and compared. Code Canvas draws inspiration from [CodeCanvas](https://www.codecanvas.app/docs/getting-started/introduction).
+
+### Review a turn and its endpoint impact
+
+With agent hooks connected, **Agent turns** shows the prompt preview, timestamps, events, design notes, and per-file diff for each recent turn. Filter by session or select a turn to keep it open while the viewer follows new work. The managed viewer retains up to 12 completed turns within its local history budget. Unfinished turns are tracked while the viewer runs.
+
+Prompt previews contain up to 160 characters of prompt text in the private local event log and history. Set `LIVE_CODE_MAP_CAPTURE_PROMPTS=0` in the agent process environment to disable previews while keeping turn boundaries. When one turn is active, `note.py` attaches a note to it. With multiple concurrent turns, use `--client codex --session HASH` with the client name and session hash in the timeline.
+
+Save the endpoint-execution-map input as `.live-code-map/architecture.json` or `.live-code-map/graph.json` in the checkout. The managed viewer loads these automatically. A standalone viewer also accepts `--architecture /path/to/map.json` for either format. Architecture files can reference graph JSON inside their own directory. Open a chain to see all its steps. A selected turn highlights steps whose source falls in a changed Python function or on changed baseline lines, and marks steps in resolved upstream Python callers separately. Generate the map from the checkout revision used as the comparison base because source line numbers are revision-specific.
+
+Path-bearing edit hooks assign files to a turn. With one active turn, observed saves following a shell-tool event can also be associated with that turn. File contents still come from the watcher, so overlapping edits to the same file or multiple turns that finish between polls can make boundaries ambiguous.
 
 ### Walk through DeepTutor
 
